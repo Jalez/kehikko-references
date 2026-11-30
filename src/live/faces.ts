@@ -133,33 +133,12 @@ export function facesShown<T extends Face>(faces: readonly T[], max: number = FA
 
 /**
  * How wide, in pixels, a faces marker is with this many people: 16 for the
- * first face, 12 for each one after it (they overlap by 4), 12 for a `+N`,
- * and 4 of padding. Nobody: 0.
+ * first face, 12 for each one after it (they overlap by 4; `tight`, by 6, so
+ * 10), 12 for a `+N` past `max`, and 4 of padding. Nobody: 0.
  */
-export function facesWidth(count: number): number {
+export function facesWidth(count: number, max: number = FACES_SHOWN, tight = false): number {
   if (count <= 0) return 0
-  const drawn = Math.min(count, FACES_SHOWN) + (count > FACES_SHOWN ? 1 : 0)
-  return 16 + (drawn - 1) * 12 + 4
-}
-
-/**
- * The width of the assigned and the review columns for a whole list: the widest
- * either marker is on any of its rows. From 24rem of the frame every row's
- * marker and empty slot is that wide, so the columns line up down the list —
- * and a list where nobody has more than one assignee pays for one face, not
- * three and a `+N`.
- */
-export function facesColumns(rows: ReadonlyArray<{ assignedFaces: readonly unknown[]; reviewerFaces?: readonly unknown[] }>): {
-  assigned: number
-  review: number
-} {
-  let assigned = 0
-  let review = 0
-  for (const row of rows) {
-    assigned = Math.max(assigned, facesWidth(row.assignedFaces.length))
-    review = Math.max(review, facesWidth(row.reviewerFaces?.length ?? 0))
-  }
-  return { assigned, review }
+  return 16 + (Math.min(count, max) - 1) * (tight ? 10 : 12) + (count > max ? 12 : 0) + 4
 }
 
 /* ------------------------------------------------------------------------ *

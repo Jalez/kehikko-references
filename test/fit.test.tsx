@@ -37,7 +37,7 @@ function drawn(width: number) {
   return {
     li,
     fit: li.dataset.fit,
-    ref: li.querySelector('li button:not([role="checkbox"]) span.font-mono')?.textContent,
+    ref: li.querySelector('[data-ref-text]')?.textContent,
     title: li.querySelector('[data-title]') as HTMLElement,
     state: li.querySelector('[data-marker^="state-"]') as HTMLElement,
     pipeline: li.querySelector('[data-marker^="pipeline-"]') as HTMLElement,
@@ -81,21 +81,27 @@ describe('what each width shows', () => {
     expect(at.review).toEqual({ shown: 1, more: '+2' })
     expect(classes(at.state)).toContain('w-5')
     expect(classes(at.pipeline)).toEqual(expect.arrayContaining(['w-5', '-ml-1']))
-    expect(classes(at.cluster)).toContain('gap-0')
-    expect(classes(at.button)).toEqual(expect.arrayContaining(['gap-1', 'px-0.5', 'min-w-24']))
-    expect(classes(at.check)).toEqual(expect.arrayContaining(['pl-1.5', 'pr-0.5']))
+    expect(at.cluster.style.gap).toBe('0px')
+    expect(at.button.style.columnGap).toBe('4px')
+    expect(classes(at.button)).toContain('px-0.5')
+    expect(classes(at.check)).toContain('pl-1.5')
+    /* One line would leave the title under 96 pixels: every row of the list is two. */
+    expect(at.li.dataset.lines).toBe('2')
     /* Each face overlaps the next further, so only part of each shows. */
     expect(classes(at.li.querySelector('[data-face]') as HTMLElement)).toContain('-ml-1.5')
   })
 
-  test('280px: the same compact row, two faces each', () => {
+  test('280px: the same compact row on one line; the second face is the title’s', () => {
     const at = drawn(280)
-    expect(at.fit).toBe('narrow')
+    expect(at.li.dataset.lines).toBe('1')
+    /* The width’s own look is two faces each, which would leave the title 102 pixels. */
+    expect(rowFit(280)).toBe('narrow')
+    expect(at.fit).toBe('tight')
     expect(at.title.textContent).toStartWith('feat(triage)')
-    expect(at.assigned).toEqual({ shown: 2, more: '+3' })
-    expect(at.review).toEqual({ shown: 2, more: '+1' })
+    expect(at.assigned).toEqual({ shown: 1, more: '+4' })
+    expect(at.review).toEqual({ shown: 1, more: '+2' })
     expect(classes(at.state)).toContain('w-5')
-    expect(classes(at.cluster)).toContain('gap-0')
+    expect(at.cluster.style.gap).toBe('0px')
   })
 
   test('380px: three faces and 24px marks, the row’s insides still without slack', () => {
@@ -106,15 +112,16 @@ describe('what each width shows', () => {
     expect(at.review).toEqual({ shown: 3, more: undefined })
     expect(classes(at.state)).toContain('w-6')
     expect(classes(at.pipeline)).not.toContain('-ml-1')
-    expect(classes(at.cluster)).toContain('gap-0.5')
-    expect(classes(at.button)).toContain('gap-1')
+    expect(at.cluster.style.gap).toBe('2px')
+    expect(at.button.style.columnGap).toBe('4px')
     expect(classes(at.li.querySelector('[data-face]') as HTMLElement)).toContain('-ml-1')
   })
 
-  test('wide: the row as it was, its columns from the frame’s container queries', () => {
+  test('wide: the slack is back', () => {
     const at = drawn(600)
     expect(at.fit).toBe('wide')
-    expect(classes(at.button)).toEqual(expect.arrayContaining(['gap-2', 'min-w-32', '@md:gap-3']))
-    expect(classes(at.check)).toEqual(expect.arrayContaining(['pl-2', 'pr-1']))
+    expect(at.button.style.columnGap).toBe('12px')
+    expect(classes(at.button)).toContain('px-1')
+    expect(classes(at.check)).toContain('pl-2')
   })
 })

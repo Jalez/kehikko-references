@@ -142,3 +142,17 @@ export async function askRefresh(ask: Ask): Promise<string | null> {
     ? 'The host declined to read the trackers again.'
     : 'The host could not read every tracker again; the rows below are as each was last read.'
 }
+
+/**
+ * Ask the host to read these refs, because the reading has them without a title.
+ * Whether it read them: true is worth asking for the reading again. Never
+ * rejects and never says anything: the row already says its title was not read.
+ */
+export async function askTitles(ask: Ask, refs: readonly string[]): Promise<boolean> {
+  try {
+    const said = trackerRefreshResult.safeParse(await ask('tracker.refresh', { refs: [...refs] }, { within: TRACKER_REFRESH_WITHIN_MS }))
+    return said.success && said.data.outcome !== 'declined'
+  } catch {
+    return false
+  }
+}

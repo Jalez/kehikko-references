@@ -100,8 +100,8 @@ a **Scope** group, on by default:
 ### My role
 
 Each row says what you are on it — `Reviewer (asked) · Author` — in a column
-from 32rem (after the labels and the date are gone, before the people), and in
-its tooltip at every width. Empty on a row you have no role on. The roles are
+where there is room (it goes after the labels and the date), and in its tooltip
+at every width. Empty on a row you have no role on. The roles are
 the host's (`myRoles`, worked out from who you are on that tracker); this app
 computes nothing about people. A host older than 2.7.0, or one that does not
 know who you are, leaves the column empty and the two Scope options unoffered.
@@ -166,8 +166,8 @@ from a name.
 
 The last activity itself is said as what it was — `Mona commented on line 42
 of api.ts · 5 min ago`, `Ali pushed 2 commits · 1 h ago`, `Jo approved ·
-yesterday`, `CI failed · 10 min ago` — in its own column from 28rem of the
-row's middle (truncated, the whole sentence its tooltip), on the one-up card,
+yesterday`, `CI failed · 10 min ago` — in its own column where the
+title leaves room (truncated, the whole sentence its tooltip), on the one-up card,
 and in the row's tooltip at every width. The file, line, commit count and
 verdict come from hosts that say them (protocol 2.67.0); an older host's
 sentence says only who did what kind of thing.
@@ -177,19 +177,16 @@ whole sentence, and its shadcn tooltip (`components/ui/tooltip.tsx`) opens on
 keyboard focus as well as hover. Every state has its own shape; colour is
 only the second telling. The row's own tooltip says all of them too.
 
-From 24rem of the frame every row's marker cluster is one width — an empty
-slot where a marker is not — so the date, role and people columns line up down
-the list. The assigned and review columns are as wide as this list needs
-(`facesColumns`: 20px for one face, 12 more per face up to three and a `+N`, so
-56px at most), set once on the list as `--faces-assigned` and `--faces-review`:
-a list where nobody has more than one assignee pays for one face, not four. Below it the cluster is only as wide as what it says, and in the
-narrowest frames a row whose identifier, state and markers do not fit on one
-line puts the markers and the tracker link on a second line rather than over
-the state.
+Every row's marker cluster is one width, at every width of the list: each mark
+has a column as wide as this list needs (`markColumns` in `live/columns.ts`; a
+face is 20px, 12 more per face up to three and a `+N`, so 56px at most, less in
+a narrow list), and a row without that mark draws an empty slot. A list where
+nobody has more than one assignee pays for one face, not four, and a mark no row
+has takes no column.
 
 ### Copying, and opening outside
 
-Each row's copy button (from 24rem of the frame; narrower, the selection menu
+Each row's copy button (from 24rem of the list; narrower, the selection menu
 copies) puts its reference, linked, and its title on the clipboard
 (`live/copy.ts`): `text/html` with the reference as a link, and `text/plain` as
 Markdown, `[!4013](url) title`.
@@ -539,65 +536,65 @@ more, and the numbers above say that is still nothing expensive.
 
 ## One layout, and what a narrow column loses
 
-The row is a flex line in a `@container`, so it responds to the width of the
-frame it is in rather than to the width of the window — those are not the same
-number when the frame is a column in somebody else's page. As the container
-narrows, pieces drop from the right in this order:
+Every row of a list is drawn on the same columns at the same x, whatever the
+reading holds for it (`live/columns.ts`):
 
-1. **Labels** (under 48rem) — the most decorative thing on the row, and still
-   reachable, because the filter searches them.
-2. **The date** (under 36rem) — it answers "is this fresh", which the header
-   answers once for the whole list.
-3. **The people** (under 24rem) — reluctantly, because *who is on it* is half
-   of what somebody scans for. Searchable too, and the markers say who holds
-   it at every width.
+    checkbox · identifier · title · activity · labels · date · role · people · relation · markers · copy
 
-Never dropped, at any width: **the identifier, the state, the title
-(truncated) and the markers**.
-The identifier is what somebody is looking for, the state is what they came to
-check, and the markers say whether somebody already holds it.
+The layout is worked out once per list, from the list's own width (a
+`ResizeObserver` on the list, never the window) and from what its rows need
+between them, and handed to every row. A row measures nothing about itself.
+Until 3.33.2 it did: its middle was a `@container`, and a row with a relation
+("Closed by gh#244") had a narrower middle than one without, so at one list
+width the first kept its title while the second crossed the 28rem threshold,
+put its identifier in a fixed column 45 to 85 pixels further right, and gave
+the title's room to its last activity. (The relation's own fixed width was
+undone by `not-sr-only`, which sets `width: auto`.)
 
-Whatever the width takes away is on the row as its own `title`, in the order the
-wide layout would have drawn it. "The filter searches it" is a fair answer to
-somebody who knows the word to type and no answer at all to somebody who does
-not, so hovering a row says everything the row would say at full width.
+- **The title wins the width.** It takes what is left; every other column is a
+  fixed width. A text column is drawn only while the title keeps 208 pixels and
+  30% of the list beside it.
+- **Given up in order as the list narrows:** labels, date, role, activity,
+  people, relation. By width alone, for the whole list. Everything is still in
+  the row's `title`, in the order the wide layout would have drawn it, and the
+  relation is still read aloud.
+- **A column no row has anything for takes no room**, and one some row needs
+  takes the same on every row: a mark a row has not got is an empty slot. The
+  bell's is kept while any row's last activity is somebody else's, so pressing
+  a bell moves nothing.
+- **The identifier's column** is as wide as the longest in the list, in its own
+  font's `ch`, right-aligned so the digits line up; up to 16 characters (9 in a
+  narrow list), past which an identifier loses its repository, never its number.
+- **Never dropped:** the identifier, the state, the title (truncated) and the
+  markers. The identifier is what somebody is looking for, the state is what
+  they came to check, and the markers say whether somebody already holds it.
+- **A title the reading has not got** is said by the reference (`Pull request
+  gh#230, title not read`), never by the last activity, and the host is asked
+  to read it (`tracker.refresh` by ref), once while the page stands in its
+  project.
 
 ### Compact rows: the title stays, the slack goes
 
-From 3.4.0 the title was dropped under 24rem of the frame, on the argument
-that a narrow list beside a journey is for finding the row to press. It left a
-narrow list a column of bare numbers to hover one by one, so since 3.17.0 the
-title is drawn at every width, truncated, its whole in the row's tooltip, and
-the room for it comes from the slack instead (`live/fit.ts`). The fit is
-decided from the list's own width (a `ResizeObserver` on the list, never the
-window):
+The fit starts from the list's width, and folds further until the title has 144
+pixels:
 
-| List width | Fit | What gives way |
+| List width | Fit starts at | What gives way |
 | --- | --- | --- |
 | under 240px | `tight` | Gaps and padding inside the row; markers in 20px boxes edge to edge, the pipeline's box under the state's; **one** face per marker and `+N`, overlapping further |
 | 240–319px | `narrow` | The same, **two** faces per marker |
 | 320–383px | `snug` | The row's gaps; three faces, 24px marks |
-| 384px and up | `wide` | Nothing: the columns of the container queries below |
+| 384px and up | `wide` | Nothing; the copy button is drawn |
 
 The `+N` always says how many more, and each marker's label names everybody.
 
-Under 20rem the row used to be two lines — the identifier and the state on the
-first, the title on the whole of the second — because a one-line row in a
-220-pixel container left the title **twelve pixels**. With the compaction
-above the title keeps a few words at 200 pixels, so the row stays one line, 36
-pixels, at every width it fits — more rows on screen in the container with the
-least height to spare — and only markers that still do not fit wrap under it. The fixed columns, which exist so a column of identifiers can be
-scanned rather than read, come back at 28rem, where there is width to pay for
-them.
+A row is one line, 36 pixels, wherever that leaves the title 96. Where the
+list's markers would not (a narrow list of stacked, reviewed changes), **every**
+row of the list is two lines: the identifier and the title on the first, the
+relation and the markers on the second. It used to be each row for itself, so a
+list was a mix of heights.
 
-The `@container` is the pressable middle of the row rather than the row, and the
-consequence is not what it looks like: a `@xx:` class is measured against the
-nearest container *ancestor*, and an element is not its own ancestor. So the
-classes on that box are measured against the frame; the labels, date and people
-columns, written on its children, are measured against the box, which is
-narrower by the checkbox, the markers and the link. Which is right — "is there
-room for the people" is a question about what is left after the row's controls
-have taken theirs.
+The rows share widths rather than a `subgrid`, because each row is
+`content-visibility: auto`, and a contained box's `subgrid` is ignored.
 
 ### Every filter is in the container's header, and the toolbar is gone
 

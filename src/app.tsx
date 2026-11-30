@@ -910,10 +910,8 @@ export function App() {
        a corner on somebody else's canvas: the window is never resized, no
        viewport breakpoint fires, and a layout keyed to `md:` would sit at its
        widest inside a column two hundred pixels across. So the heading asks
-       this element how wide it is — and asks it through the same `@container`
-       the row's own middle is, so the heading's columns and the row's cannot
-       part company at any width. It is named `frame` so that a row's title
-       can ask it directly, past the row's own container (`reference-row.tsx`). */
+       this element how wide it is. The list's rows do not: their columns come
+       from the list's own measured width (`live/columns.ts`). */
     <StackChoice.Provider value={withStack}>
     <ReadingUrls.Provider value={readingUrls}>
     <div data-kehikot-page ref={frame} className="@container/frame flex h-full flex-col">

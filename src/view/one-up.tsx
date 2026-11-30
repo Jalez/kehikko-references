@@ -9,6 +9,7 @@ import { stackPath } from '@/live/stack.ts'
 import { tieSaid } from '@/live/ties.ts'
 import { stepTo } from '@/live/one-up.ts'
 import { stateSaid } from '@/live/state.ts'
+import { titleSaid } from '@/live/title.ts'
 import { StateMark } from './markers.tsx'
 import { overview } from './reference-row.tsx'
 
@@ -160,7 +161,7 @@ export function OneUp({
               onClick={() => onPick(row.ref)}
               tabIndex={i === at ? 0 : -1}
               title={overview(row, clock)}
-              aria-label={`${row.ref}, ${stateSaid(row)}${isNew ? ', unseen' : ''}: ${row.title || 'no title'}`}
+              aria-label={`${row.ref}, ${stateSaid(row)}${isNew ? ', unseen' : ''}: ${titleSaid(row)}`}
               className={cn(
                 'flex h-full w-full flex-col gap-0.5 overflow-hidden px-2 py-1 text-left hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-ring',
                 picked.has(row.ref) && 'bg-primary/10 shadow-[inset_2px_0_0_0_var(--primary)]',
@@ -179,8 +180,8 @@ export function OneUp({
                   </span>
                 )}
               </span>
-              <span className={cn('line-clamp-2 text-sm leading-snug', !row.title && 'italic text-muted-foreground')}>
-                {row.title || 'no title in the reading'}
+              <span className={cn('line-clamp-2 text-sm leading-snug', !row.title.trim() && 'italic text-muted-foreground')}>
+                {titleSaid(row)}
               </span>
               {facts.length > 0 && (
                 <span data-card-facts className="truncate text-[11px] text-muted-foreground">

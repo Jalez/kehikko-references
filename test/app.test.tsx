@@ -542,6 +542,42 @@ describe('when the reading is asked for, and when it is not', () => {
     expect(door.reads()).toBe(2)
   })
 
+  test('a row without a title is drawn by its reference, and its title is read once, quietly', async () => {
+    const bare = { ok: true as const, data: readingOf([row('gh#1'), row('gh#230', { kind: 'change', title: '' })]) }
+    const door = stubDoor({ [PROJECT]: bare }, 'hold')
+    const host = stubHost(door)
+    render(<App />)
+    act(() => host.greet(PROJECT))
+    await settle()
+    const title = () => document.querySelector('li[data-ref="gh#230"] [data-title]')?.textContent
+    expect(title()).toBe('Pull request gh#230, title not read')
+    expect(host.calls('tracker.refresh')).toEqual([{ refs: ['gh#230'] }])
+    expect(host.refreshable()?.busy).toBe(false)
+
+    /* The host reads it, still without a title: asked for the reading again, and never for that ref twice. */
+    act(() => host.answer('tracker.refresh', REFRESHED))
+    await settle()
+    expect(door.reads()).toBe(2)
+    expect(host.calls('tracker.refresh')).toHaveLength(1)
+
+    door.answers[PROJECT] = { ok: true, data: readingOf([row('gh#1'), row('gh#230', { kind: 'change', title: 'Read on its own' })]) }
+    act(() => host.context(PROJECT, [], 'an-epic', {}, { tracker: { at: '2026-08-27T10:00:00Z', refreshing: false } }))
+    await settle()
+    expect(title()).toBe('Read on its own')
+    expect(host.calls('tracker.refresh')).toHaveLength(1)
+  })
+
+  test('a host that will not read the title is not asked again, and nothing is said about it', async () => {
+    const door = stubDoor({ [PROJECT]: { ok: true, data: readingOf([row('gh#230', { kind: 'change', title: '' })]) } }, { ok: false, error: 'no' })
+    const host = stubHost(door)
+    render(<App />)
+    act(() => host.greet(PROJECT))
+    await settle()
+    expect(door.reads()).toBe(1)
+    expect(host.calls('tracker.refresh')).toHaveLength(1)
+    expect(document.body.textContent).not.toContain('could not')
+  })
+
   test('the rows stay on screen while a refresh is in flight, and the host is told it is reading', async () => {
     /* The container has to be usable during a read of two trackers. A list
        that blanks for ten seconds is a list that looks broken, and this is the
