@@ -25,8 +25,8 @@ const PROJECT = '/Users/somebody/Projects/kehikko'
  * the browser probes that were run against a real container did that, and the
  * numbers are in this module's README. What a test CAN hold, and what breaks
  * quietly a year from now when somebody tidies a class list, is which pieces
- * are permitted to carry a hiding rule at all. `hidden @sm:block` on the people
- * column is the design. `hidden` anywhere near the identifier, the state or the
+ * are permitted to carry a hiding rule at all. Leaving the people column out of
+ * a narrow list is the design (`columns.ts`). `hidden` anywhere near the identifier, the state or the
  * title is the bug.
  *
  * The other half is reachability. The drop order in `reference-row.tsx` argues
@@ -120,14 +120,14 @@ describe('what a row may never stop showing: the identifier, the state and the t
   })
 
   test('the row has no "⋯"; the copy button is dropped under 24rem and drawn from it', () => {
-    const { container } = render(<ReferenceList rows={collect(READING)} landedOn={null} selection={[]} onPick={() => {}} onToggle={() => {}} />)
+    const { container, rerender } = render(<ReferenceList rows={collect(READING)} landedOn={null} selection={[]} onPick={() => {}} onToggle={() => {}} width={384} />)
     const li = rowBox(container)
     expect(li.querySelector('[data-row-menu]')).toBeNull()
-    const copy = li.querySelector('[data-copy]')!.parentElement as HTMLElement
-    expect(copy.className.split(/\s+/)).toContain('hidden')
-    expect(copy.className.split(/\s+/)).toContain('@sm/frame:flex')
+    expect(li.querySelector('[data-copy]')).not.toBeNull()
     /* No loose open link. */
     expect(li.querySelector('a[target="_blank"]')).toBeNull()
+    rerender(<ReferenceList rows={collect(READING)} landedOn={null} selection={[]} onPick={() => {}} onToggle={() => {}} width={383} />)
+    expect(rowBox(container).querySelector('[data-copy]')).toBeNull()
   })
 
   test('the row is one line at every width: no stacked layout left to fall back to', () => {
@@ -137,14 +137,13 @@ describe('what a row may never stop showing: the identifier, the state and the t
     expect(className).not.toContain('flex-col')
   })
 
-  test('the width thresholds are container queries and never viewport ones', () => {
-    /* The whole argument for `@` over `sm:` is that the container's width and the
-       window's width are different numbers. A stray `sm:` here would make the
-       row decide out of the wrong one, and would look completely correct in
-       every test and in a tab. */
+  test('the width thresholds are the list’s own and never the viewport’s', () => {
+    /* The container's width and the window's width are different numbers. A
+       stray `sm:` here would make the row decide out of the wrong one, and would
+       look completely correct in every test and in a tab. `max-sm:` is one too. */
     const { container } = render(<ReferenceList rows={collect(READING)} landedOn={null} selection={[]} onPick={() => {}} onToggle={() => {}} />)
     const classes = [...container.querySelectorAll('*')].flatMap((e) => e.className.toString().split(/\s+/))
-    const viewport = classes.filter((c) => /^(sm|md|lg|xl|2xl):/.test(c))
+    const viewport = classes.filter((c) => /^(max-|min-)?(sm|md|lg|xl|2xl):/.test(c))
     expect(viewport).toEqual([])
   })
 })

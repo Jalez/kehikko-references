@@ -3,12 +3,12 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import { trackerRowSchema } from 'kehikot-module-protocol'
 
 import { collect } from '@/live/collect.ts'
+import { markColumns, needsOf } from '@/live/columns.ts'
 import {
   GITHUB_AVATARS,
   GRAVATAR,
   assignedFaces,
   avatarAllowed,
-  facesColumns,
   facesWidth,
   avatarHostsOfReading,
   imageLoadable,
@@ -18,6 +18,7 @@ import {
   pinnedImageHosts,
   unpinImagePolicyForTests,
 } from '@/live/faces.ts'
+import { fitLook } from '@/live/fit.ts'
 import { ReferenceList } from '@/view/reference-list.tsx'
 import { row } from './fixtures.ts'
 
@@ -245,38 +246,34 @@ describe('a reviewer’s state on their face', () => {
 })
 
 describe('the layout', () => {
-  test('the faces columns are as wide as the list needs: one face, three, three and +N, nobody', () => {
+  test('a faces marker is as wide as its people: one face, three, three and +N, nobody; fewer and tighter in a narrow list', () => {
     expect(facesWidth(0)).toBe(0)
     expect(facesWidth(1)).toBe(20)
     expect(facesWidth(3)).toBe(44)
     expect(facesWidth(5)).toBe(56)
     expect(facesWidth(50)).toBe(56)
+    expect([facesWidth(5, 2, true), facesWidth(5, 1, true), facesWidth(1, 1, true)]).toEqual([42, 32, 20])
+  })
+
+  test('the faces columns are as wide as the list needs', () => {
     const rows = collect([
       row('gh#40', { kind: 'change', assignees: ['Ann'], reviewers: [{ login: 'bob', state: 'approved' }, { login: 'cat', state: 'requested' }] }),
       row('gh#41', { kind: 'change', reviewers: [{ login: 'bob', state: 'approved' }] }),
     ])
-    expect(facesColumns(rows)).toEqual({ assigned: 20, review: 32 })
+    expect(markColumns(needsOf(rows), fitLook('wide'))).toMatchObject({ assigned: 20, review: 32 })
   })
 
-  test('a faces marker is as wide as it says narrow, and its column’s width from 24rem of the frame, as its empty slot is', () => {
+  test('a faces marker is its column’s width, at every width of the list, as its empty slot is', () => {
     const { container } = list([
       row('gh#40', { kind: 'change', assignees: ['Ann'], reviewers: [{ login: 'bob', state: 'approved' }] }),
       row('gh#41', { kind: 'change', reviewers: [{ login: 'bob', state: 'approved' }] }),
     ])
-    const ul = container.querySelector('ul') as HTMLElement
-    expect(ul.style.getPropertyValue('--faces-assigned')).toBe('20px')
-    expect(ul.style.getPropertyValue('--faces-review')).toBe('20px')
     const marks = [...container.querySelectorAll('li[data-ref="gh#40"] [data-marker="assigned"], li[data-ref="gh#40"] [data-marker^="review"]')] as HTMLElement[]
-    expect(marks[0]!.className).toContain('@sm/frame:w-[var(--faces-assigned,56px)]')
-    expect(marks[1]!.className).toContain('@sm/frame:w-[var(--faces-review,56px)]')
-    for (const m of marks) {
-      expect(m.className).toContain('w-auto')
-      expect(m.className).not.toMatch(/(^|\s|:)hidden(\s|$)/)
-    }
-    /* gh#41 has nobody assigned: the slot keeps the column, and is not drawn narrow. */
+    expect(marks.map((m) => m.style.width)).toEqual(['20px', '20px'])
+    for (const m of marks) expect(m.className).not.toMatch(/(^|\s|:)hidden(\s|$)/)
+    /* gh#41 has nobody assigned: the slot keeps the column. */
     const slot = container.querySelector('li[data-ref="gh#41"] [data-slot="assigned"]') as HTMLElement
-    expect(slot.className).toContain('w-[var(--faces-assigned,56px)]')
-    expect(slot.className).toContain('hidden')
-    expect(slot.className).toContain('@sm/frame:block')
+    expect(slot.style.width).toBe('20px')
+    expect(slot.className).not.toMatch(/(^|\s|:)hidden(\s|$)/)
   })
 })

@@ -64,8 +64,8 @@ describe('what a row shows when the reading is thin', () => {
     const rows = collect([row('#1', { title: '' }), { ref: '#2' }])
     const { container } = render(<ReferenceList rows={rows} landedOn={null} selection={[]} onPick={() => {}} onToggle={() => {}} />)
     const text = container.textContent ?? ''
-    expect(text).toContain('no title in the reading')
-    expect(text).toContain('this reference arrived with no reading at all')
+    expect(text).toContain('Issue #1, title not read')
+    expect(text).toContain('#2, nothing read about it')
   })
 
   test('an unreadable state is drawn as unseen, never as open', () => {

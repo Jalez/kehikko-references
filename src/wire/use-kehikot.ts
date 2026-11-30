@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { askReading, askRefresh } from '@/live/ask.ts'
+import { askReading, askRefresh, askTitles } from '@/live/ask.ts'
+import { untitled } from '@/live/title.ts'
 import { askEpics, type EpicsReading } from '@/live/epics.ts'
 import type { Sight } from '@/live/sight.ts'
 import { kehikkoKey } from '@/live/one-up.ts'
@@ -397,6 +398,8 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
   const asking = useRef(0)
   /** The same, for a refresh: only the newest one's answer is drawn. */
   const refreshed = useRef(0)
+  /** The refs whose title this page has asked the host to read, in the project it stands in. */
+  const titlesAsked = useRef<{ project: string; asked: Set<string> }>({ project: '', asked: new Set() })
 
   /**
    * The `context.tracker.at` this page has drawn from, so that a context which
@@ -538,6 +541,24 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
     })
   }, [])
 
+  /**
+   * The rows that came without a title, read by the host: each ref is asked
+   * about once while this page stands in its project, all of them in one
+   * question, and the reading is asked for again when it was read. Quietly: the
+   * row says its title was not read, and nothing turns busy for it.
+   */
+  const readTitles = useCallback((project: string, rows: readonly unknown[], again: () => void) => {
+    const current = live.current()
+    if (titlesAsked.current.project !== project) titlesAsked.current = { project, asked: new Set() }
+    const { asked } = titlesAsked.current
+    const refs = untitled(rows, asked)
+    if (!current || !refs.length) return
+    for (const ref of refs) asked.add(ref)
+    void askTitles((method, params, options) => current.request(method, params, options), refs).then((read) => {
+      if (read && standingOn.current === project) again()
+    })
+  }, [])
+
   const read = useCallback(() => {
     const project = standingOn.current
     const current = live.current()
@@ -555,6 +576,7 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
       setAsked(false)
       if (answer.ok) {
         setSight({ at: 'read', project, reading: answer.reading, trouble: null })
+        readTitles(project, answer.reading.rows, read)
         return
       }
       /* Asking again failed over a reading already on screen: the rows stay,

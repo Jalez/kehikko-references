@@ -129,7 +129,9 @@ export const HELP = {
  *   module in the project. Declared apart from reading because it SPENDS
  *   something: the person's rate limit, on behalf of everybody on the canvas.
  *   Somebody deciding whether to run this program should read that before they
- *   do.
+ *   do. One more use, unasked: a row that arrives without a title is read by its
+ *   ref, once while the page stands in the project (`askTitles` in
+ *   `src/live/ask.ts`). Trackers title everything, so this is rare.
  *
  * `live:read` came out because nothing calls it any more. There is no
  * `live.get` anywhere in this program: the rows come from `tracker.get`, which

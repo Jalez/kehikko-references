@@ -21,10 +21,9 @@
  * - **The state and pipeline glyphs** overlap their boxes under 20rem, read as
  *   one pair; each is still its own focusable mark, and each glyph whole.
  *
- * From 24rem the row is laid out by the CSS container queries on the frame as
- * before (fixed columns, the copy button), and this says `wide`. An unmeasured
- * list (no `ResizeObserver`, the first render) is `wide` too: the CSS still
- * folds a narrow one, only less tightly.
+ * From 24rem this says `wide`. An unmeasured list (no `ResizeObserver`) is `wide`
+ * too. `live/columns.ts` starts from the fit the width says and folds further
+ * while the title is short of room, for the whole list at once.
  */
 
 export type RowFit = 'tight' | 'narrow' | 'snug' | 'wide'

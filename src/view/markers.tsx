@@ -29,7 +29,7 @@ import type { Reference } from '@/live/reference.ts'
 import { handLink, handsLink } from '@/live/links.ts'
 import { pipelineSaid, type Pipeline } from '@/live/pipeline.ts'
 import { Faces } from './faces.tsx'
-import { fitLook, type FitLook } from '@/live/fit.ts'
+import { aloneLayout, gapsOf, stackText, type RowLayout } from '@/live/columns.ts'
 import { openOutside } from '@/live/links.ts'
 
 /**
@@ -64,29 +64,18 @@ const BOX = { normal: 'w-6', compact: 'w-5', paired: 'w-5 -ml-1' }
 
 const MARK = 'inline-flex h-6 shrink-0 items-center justify-center rounded text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring'
 
-/** A marker that only explains itself: focusable, labelled, with the label's sentence as its tooltip. */
-function Mark({ name, said, label, children, className = 'w-6' }: { name: string; said: string; label: string; children: ReactNode; className?: string }) {
+/** A marker that only explains itself: focusable, labelled, with the label's sentence as its tooltip. `width` is its column's, when it has one. */
+function Mark({ name, said, label, children, className = 'w-6', width }: { name: string; said: string; label: string; children: ReactNode; className?: string; width?: number }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span data-marker={name} role="img" tabIndex={0} aria-label={label} className={cn(MARK, className)}>
+        <span data-marker={name} role="img" tabIndex={0} aria-label={label} className={cn(MARK, className)} style={width === undefined ? undefined : { width: `${width}px` }}>
           {children}
         </span>
       </TooltipTrigger>
       <TooltipContent>{said}</TooltipContent>
     </Tooltip>
   )
-}
-
-/**
- * A marker drawing faces: as wide as they are under 24rem of the frame, and from
- * there the width its column has in this list (`facesColumns`, set on the list
- * as `--faces-assigned` and `--faces-review`), so the columns stay aligned.
- * Outside a list, room for three faces and a `+N`.
- */
-const FACES_MARK = {
-  assigned: 'w-auto px-0.5 @sm/frame:w-[var(--faces-assigned,56px)]',
-  review: 'w-auto px-0.5 @sm/frame:w-[var(--faces-review,56px)]',
 }
 
 /**
@@ -101,7 +90,7 @@ const FACES_MARK = {
  * text (`├─ └─ │`), hidden from a screen reader, which hears each entry's base
  * in its label instead. Never colour or indentation alone.
  */
-function StackMark({ row, onPick, tight = false }: { row: Reference; onPick: (ref: string) => void; tight?: boolean }) {
+function StackMark({ row, onPick, width }: { row: Reference; onPick: (ref: string) => void; width: number }) {
   const [open, setOpen] = useState(false)
   const place = row.stack!
   const said = stackSaid(place, row.ref)
@@ -119,10 +108,11 @@ function StackMark({ row, onPick, tight = false }: { row: Reference; onPick: (re
               data-marker="stack"
               data-forked={place.forked ? 'true' : undefined}
               aria-label={label}
-              className={cn(MARK, 'w-auto gap-0.5 font-mono text-[11px] tabular-nums', tight ? 'px-0.5' : 'px-1 @sm/frame:min-w-11')}
+              className={cn(MARK, 'gap-0.5 font-mono text-[11px] tabular-nums')}
+              style={{ width: `${width}px` }}
             >
               {place.forked ? <GitFork className="size-3.5" aria-hidden="true" /> : <Layers className="size-3.5" aria-hidden="true" />}
-              {place.forked ? place.of : `${place.at}/${place.of}`}
+              {stackText(place)}
             </button>
           </PopoverTrigger>
         </TooltipTrigger>
@@ -304,19 +294,16 @@ export function ActivityMark({ last, url, onSeen, compact = false }: { last: str
 }
 
 /**
- * The cluster, and an empty slot where a marker is not. From 24rem of the frame
- * every row's cluster is one width, so the pressable box beside it is too, and
- * the date, role and people columns inside it line up down the list. Below
- * that the slots are not drawn: the cluster is only as wide as what it says,
- * which is what lets a narrow row keep its identifier and state on one line.
+ * The cluster: one column per mark, at the width the list gives it
+ * (`live/columns.ts`), and an empty slot of that width where a row has not got
+ * that mark. So every row's cluster is one width and each mark is at one x down
+ * the list. A mark no row of the list has takes no column at all.
  */
-const CLUSTER = 'ml-auto flex shrink-0 items-center justify-end'
-const SLOT = {
-  stack: <span aria-hidden="true" className="hidden w-11 @sm/frame:block" />,
-  assigned: <span aria-hidden="true" data-slot="assigned" className="hidden h-6 w-[var(--faces-assigned,56px)] @sm/frame:block" />,
-  review: <span aria-hidden="true" data-slot="review" className="hidden h-6 w-[var(--faces-review,56px)] @sm/frame:block" />,
-  pipeline: <span aria-hidden="true" data-slot="pipeline" className="hidden size-6 @sm/frame:block" />,
-  mark: <span aria-hidden="true" data-slot="activity" className="hidden size-6 @sm/frame:block" />,
+const CLUSTER = 'flex h-9 shrink-0 items-center justify-end justify-self-end'
+
+/** A mark's column on a row that has no such mark. */
+function Slot({ name, width }: { name: string; width: number }) {
+  return <span aria-hidden="true" data-slot={name} className="h-6 shrink-0" style={{ width: `${width}px` }} />
 }
 
 export function Markers({
@@ -324,7 +311,7 @@ export function Markers({
   now,
   onPick,
   onOpenLink,
-  look = fitLook('wide'),
+  layout: given,
   fresh = false,
   onSeen,
 }: {
@@ -337,30 +324,46 @@ export function Markers({
   onPick: (ref: string) => void
   /** Hand a link to the canvas (`address.open`), or null to follow it in a new tab. */
   onOpenLink?: ((url: string) => Promise<AddressOpenResult | null>) | null
-  /** How tightly the list is drawn (`live/fit.ts`). */
-  look?: FitLook
+  /** How every row of the list is drawn (`live/columns.ts`). */
+  layout?: RowLayout
 }) {
   const assigned = assignedSaid(row)
   const review = row.kind === 'change' ? reviewOf(row, now) : null
   const pipeline = row.kind === 'change' ? row.pipeline : undefined
   const last = fresh ? activitySaid(row, now)?.full ?? null : null
+  const layout = given ?? aloneLayout(row)
+  const { look, marks } = layout
   const compact = look.compactMarks
   return (
-    <span role="cell" data-markers title="" className={cn(CLUSTER, compact ? 'gap-0' : 'gap-0.5')}>
-      {row.stack ? <StackMark row={row} onPick={onPick} tight={compact} /> : SLOT.stack}
-      {assigned ? (
-        <Mark name="assigned" said={assigned} label={assigned} className={cn(FACES_MARK.assigned, compact && 'px-0')}>
-          <Faces faces={row.assignedFaces} max={look.faces} tight={look.facesTight} />
-        </Mark>
-      ) : SLOT.assigned}
-      {review ? (
-        <Mark name={`review-${review.word}`} said={review.said} label={review.said} className={cn(FACES_MARK.review, compact && 'px-0')}>
-          <Faces faces={row.reviewerFaces ?? []} max={look.faces} tight={look.facesTight} />
-        </Mark>
-      ) : SLOT.review}
+    <span
+      role="cell"
+      data-markers
+      title=""
+      className={cn(CLUSTER, layout.stacked && 'col-start-3 row-start-2 h-5 self-start')}
+      style={{ gap: `${gapsOf(look).marks}px` }}
+    >
+      {marks.stack > 0 && (row.stack ? <StackMark row={row} onPick={onPick} width={marks.stack} /> : <Slot name="stack" width={marks.stack} />)}
+      {marks.assigned > 0 &&
+        (assigned ? (
+          <Mark name="assigned" said={assigned} label={assigned} width={marks.assigned}>
+            <Faces faces={row.assignedFaces} max={look.faces} tight={look.facesTight} />
+          </Mark>
+        ) : (
+          <Slot name="assigned" width={marks.assigned} />
+        ))}
+      {marks.review > 0 &&
+        (review ? (
+          <Mark name={`review-${review.word}`} said={review.said} label={review.said} width={marks.review}>
+            <Faces faces={row.reviewerFaces ?? []} max={look.faces} tight={look.facesTight} />
+          </Mark>
+        ) : (
+          <Slot name="review" width={marks.review} />
+        ))}
       <StateMark row={row} compact={compact} />
-      {pipeline ? <PipelineMark pipeline={pipeline} now={now} onOpenLink={onOpenLink ?? null} compact={compact} /> : SLOT.pipeline}
-      {last ? <ActivityMark last={last} url={row.url ?? null} onSeen={onSeen ? () => onSeen(row.ref) : undefined} compact={compact} /> : SLOT.mark}
+      {marks.pipeline > 0 &&
+        (pipeline ? <PipelineMark pipeline={pipeline} now={now} onOpenLink={onOpenLink ?? null} compact={compact} /> : <Slot name="pipeline" width={marks.pipeline} />)}
+      {marks.bell > 0 &&
+        (last ? <ActivityMark last={last} url={row.url ?? null} onSeen={onSeen ? () => onSeen(row.ref) : undefined} compact={compact} /> : <Slot name="activity" width={marks.bell} />)}
     </span>
   )
 }

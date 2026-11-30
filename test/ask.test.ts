@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { TRACKER_REFRESH_WITHIN_MS, methodParams, methodResults } from 'kehikot-module-protocol'
 import { HostRefused } from 'kehikot-module-protocol/client'
 
-import { askReading, askRefresh, type Ask } from '@/live/ask.ts'
+import { askReading, askRefresh, askTitles, type Ask } from '@/live/ask.ts'
 import { reading, row } from './fixtures.ts'
 
 /**
@@ -105,5 +105,20 @@ describe('asking for a refresh', () => {
 
   test('a refusal is a sentence too, never a throw', async () => {
     expect(await askRefresh(host(refuse('failed', 'not on this kehikko')).ask)).toBe('not on this kehikko')
+  })
+})
+
+describe('asking for the titles a reading came without', () => {
+  test('those refs, in a shape the protocol accepts, with a read’s patience', async () => {
+    const stub = host(() => ({ outcome: 'read', at: null, why: '' }))
+    expect(await askTitles(stub.ask, ['gh#2', '!3'])).toBe(true)
+    expect(stub.asked).toEqual([{ method: 'tracker.refresh', params: { refs: ['gh#2', '!3'] }, within: TRACKER_REFRESH_WITHIN_MS }])
+    expect(methodParams['tracker.refresh'].safeParse(stub.asked[0]!.params).success).toBe(true)
+  })
+
+  test('declined or refused is simply no: the row already says so', async () => {
+    expect(await askTitles(host(() => ({ outcome: 'declined', why: 'no' })).ask, ['gh#2'])).toBe(false)
+    expect(await askTitles(host(refuse('failed', 'not on this kehikko')).ask, ['gh#2'])).toBe(false)
+    expect(await askTitles(host(() => 'odd').ask, ['gh#2'])).toBe(false)
   })
 })

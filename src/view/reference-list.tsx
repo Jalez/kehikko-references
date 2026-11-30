@@ -1,8 +1,7 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AddressOpenResult } from 'kehikot-module-protocol'
 
-import { facesColumns } from '@/live/faces.ts'
-import { rowFit, type RowFit } from '@/live/fit.ts'
+import { needsOf, rowLayout } from '@/live/columns.ts'
 import type { Reference } from '@/live/reference.ts'
 import { ReferenceRow } from './reference-row.tsx'
 
@@ -62,28 +61,29 @@ export function ReferenceList({
   onOpenLink?: ((url: string) => Promise<AddressOpenResult | null>) | null
 }) {
   const picked = new Set(selection)
-  /* How tightly the rows are drawn comes from this list's own width, never the
+  /* How the rows are drawn comes from this list's own width, never the
      window's: a container is resized by dragging its corner on the canvas
-     (`live/fit.ts`). Measured before paint, so a narrow list never flashes wide. */
+     (`live/columns.ts`). Measured before paint, so a narrow list never flashes
+     wide, and in steps of 16 pixels, rounded down, so dragging a corner
+     re-renders the rows a few times and not once a pixel. */
   const list = useRef<HTMLUListElement>(null)
-  /* The fit, not the width, is held: dragging a corner re-renders the rows only when a threshold is crossed. */
-  const [measured, setMeasured] = useState<RowFit>('wide')
+  const [measured, setMeasured] = useState<number | null>(null)
   useLayoutEffect(() => {
     const element = list.current
     const Observer = (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver
     if (width !== undefined || !element || !Observer) return
+    const take = (wide: number) => setMeasured(wide > 0 ? Math.floor(wide / 16) * 16 : null)
+    take(element.getBoundingClientRect().width)
     const observer = new Observer((entries) => {
       const box = entries[entries.length - 1]?.contentRect
-      if (box) setMeasured(rowFit(box.width))
+      if (box) take(box.width)
     })
     observer.observe(element)
     return () => observer.disconnect()
   }, [width])
-  const fit = width !== undefined ? rowFit(width) : measured
-  /* The faces columns are as wide as this list needs (`facesColumns`), set
-     once here and read by every row's markers and empty slots. */
-  const columns = facesColumns(rows)
-  const widths = { '--faces-assigned': `${columns.assigned}px`, '--faces-review': `${columns.review}px` } as CSSProperties
+  /* One layout for every row: what the rows need between them, in this width. */
+  const needs = useMemo(() => needsOf(rows), [rows])
+  const layout = useMemo(() => rowLayout(width ?? measured, needs), [width, measured, needs])
   return (
     <div role="table" aria-label="Issues and pull requests" aria-rowcount={rows.length + 1}>
     {/* The column names, for a screen reader: a table says what each cell is. */}
@@ -96,7 +96,7 @@ export function ReferenceList({
         <span role="columnheader">Copy</span>
       </div>
     </div>
-    <ul role="rowgroup" ref={list} data-fit={fit} className="divide-border" style={widths}>
+    <ul role="rowgroup" ref={list} data-fit={layout.fit} data-lines={layout.stacked ? 2 : 1} className="divide-border">
       {rows.map((row) => (
         <ReferenceRow
           key={row.key}
@@ -106,7 +106,7 @@ export function ReferenceList({
           onPick={onPick}
           onToggle={onToggle}
           onOpenLink={onOpenLink ?? null}
-          fit={fit}
+          layout={layout}
           fresh={fresh?.has(row.ref) ?? false}
           onSeen={onSeen}
         />
