@@ -6,7 +6,7 @@ import { Cover, coverFor, useServerStanding } from 'kehikot-module-protocol/clie
 import { ID } from '../manifest.ts'
 import { collect } from '@/live/collect.ts'
 import { copiedSaid, selectedInOrder, urlsOf, type Copied } from '@/live/copy.ts'
-import { hasNewActivity, isUnseen, markSeen, oneUpFits, oneUpOrder, positionSaid, seenOf, type SeenBook } from '@/live/one-up.ts'
+import { filedAt, hasNewActivity, isUnseen, markSeen, oneUpFits, oneUpOrder, positionSaid, seenOf, type SeenBook } from '@/live/one-up.ts'
 import { avatarHostsOfReading, pinImagePolicy } from '@/live/faces.ts'
 import { reading, writing, type QuietBook } from '@/live/keep.ts'
 import { closing, shownTroubles, stillFailing, troubleSaid } from '@/live/trouble.ts'
@@ -169,7 +169,7 @@ export function App() {
     keep,
     epicRefs,
     aimed,
-    kehikko,
+    instance,
     marks,
     parts,
     wholeProject,
@@ -486,11 +486,11 @@ export function App() {
    * by the very load that was meant to restore it.
    */
   const restored = useRef<string | null | undefined>(undefined)
-  /* What each kehikko has seen, for the one-up view's order (`live/one-up.ts`); kept with the order. */
+  /* What each space has seen, by its instance key, for the one-up view's order (`live/one-up.ts`); kept with the order. */
   const [seenBook, setSeenBook] = useState<SeenBook>({})
-  /* "With stack": whether a copy takes the stacks along. Off until the person turns it on, and kept per kehikko with the order. */
+  /* "With stack": whether a copy takes the stacks along. Off until the person turns it on, and kept per space with the order. */
   const [withStack, setWithStack] = useState(false)
-  /* The read-failure notices closed on each kehikko (`live/trouble.ts`), kept with the order. */
+  /* The read-failure notices closed in each space, by its instance key (`live/trouble.ts`), kept with the order. */
   const [quietBook, setQuietBook] = useState<QuietBook>({})
 
   useEffect(() => {
@@ -525,9 +525,9 @@ export function App() {
    * is waiting on the write.
    *
    * The delay is the client's (`remember`'s `after`), not a timer here: the
-   * host keeps the order per container — this module on one kehikko — and a
-   * write still waiting when the person moves to another kehikko is sent for
-   * the kehikko it was made on, before that one's order arrives. A timer here
+   * host keeps the order per instance — this module in one space — and a
+   * write still waiting when the person moves to another space is sent for
+   * the space it was made in, before that one's order arrives. A timer here
    * was cancelled by the move, and the order chosen just before it was lost.
    */
   useEffect(() => {
@@ -630,7 +630,7 @@ export function App() {
   const oneUp = oneUpFits(box?.width, box?.height)
   /* The clock "unseen" is measured against for a kehikko with no record yet, fixed for this page. */
   const [opened] = useState(() => Date.now())
-  const seen = useMemo(() => seenOf(seenBook, kehikko, opened), [seenBook, kehikko, opened])
+  const seen = useMemo(() => seenOf(seenBook, instance, opened), [seenBook, instance, opened])
   /* The order is worked out from what was seen when the list last changed, not on every card seen:
      a card marked seen must not jump to the back while it is on screen. */
   const seenRef = useRef(seen)
@@ -638,7 +638,7 @@ export function App() {
   const ordered = useMemo(
     () => (oneUp ? oneUpOrder(shown, seenRef.current) : shown),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [oneUp, shown, kehikko],
+    [oneUp, shown, instance],
   )
   const unseen = useMemo(() => new Set(shown.filter((row) => isUnseen(row, seen)).map((row) => row.ref)), [shown, seen])
   /* Somebody else's activity this kehikko has not seen: the row's bell and bold title, and the footer's count. */
@@ -647,9 +647,9 @@ export function App() {
   const seeRefs = useCallback(
     (refs: readonly string[]) => {
       const looked = rows.filter((row) => refs.includes(row.ref))
-      if (looked.length) setSeenBook((book) => looked.reduce((next, row) => markSeen(next, kehikko, row, opened), book))
+      if (looked.length) setSeenBook((book) => looked.reduce((next, row) => markSeen(next, instance, row, opened), book))
     },
-    [rows, kehikko, opened],
+    [rows, instance, opened],
   )
   const onSeen = useCallback((ref: string) => seeRefs([ref]), [seeRefs])
   const selectedBefore = useRef<ReadonlySet<string>>(new Set())
@@ -667,9 +667,9 @@ export function App() {
     if (!oneUp || !oneUpAt.ref) return
     const row = shown.find((one) => one.ref === oneUpAt.ref)
     if (!row || !isUnseen(row, seen)) return
-    const timer = setTimeout(() => setSeenBook((book) => markSeen(book, kehikko, row, opened)), SEEN_AFTER_MS)
+    const timer = setTimeout(() => setSeenBook((book) => markSeen(book, instance, row, opened)), SEEN_AFTER_MS)
     return () => clearTimeout(timer)
-  }, [oneUp, oneUpAt.ref, shown, seen, kehikko, opened])
+  }, [oneUp, oneUpAt.ref, shown, seen, instance, opened])
 
   /* The item menu (right-click, Shift+F10, a long press) and what its last copy said. */
   const itemMenu = useItemMenu()
@@ -783,9 +783,9 @@ export function App() {
 
   const again = useCallback(() => read(), [read])
 
-  /* The sources that could not be read, less the notices closed on this kehikko (`live/trouble.ts`). */
+  /* The sources that could not be read, less the notices closed in this space (`live/trouble.ts`). */
   const sources = sight.at === 'read' ? sight.reading.sources : NO_SOURCES
-  const quiet = quietBook[kehikko]
+  const quiet = filedAt(quietBook, instance)
   const troubled = useMemo(() => shownTroubles(sources, quiet), [sources, quiet])
   /* A closed notice is forgotten once its source stops failing (or fails differently), so the next failure shows. */
   useEffect(() => {
@@ -794,14 +794,14 @@ export function App() {
     if (standing.length === quiet.length) return
     setQuietBook((book) => {
       const next = { ...book }
-      if (standing.length) next[kehikko] = standing
-      else delete next[kehikko]
+      if (standing.length) next[instance] = standing
+      else delete next[instance]
       return next
     })
-  }, [sight.at, sources, quiet, kehikko])
+  }, [sight.at, sources, quiet, instance])
   const closeTroubles = useCallback(
-    (those: readonly TrackerSource[]) => setQuietBook((book) => ({ ...book, [kehikko]: closing(book[kehikko], those) })),
-    [kehikko],
+    (those: readonly TrackerSource[]) => setQuietBook((book) => ({ ...book, [instance]: closing(filedAt(book, instance), those) })),
+    [instance],
   )
   const troubleNow = useMemo(() => {
     if (!troubled.length) return null

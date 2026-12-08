@@ -2235,12 +2235,12 @@ describe('the footer: the host draws it when it says so, the page draws its own 
       const items = lastFooter(host)!
       expect(footerItemsSchema.safeParse(items).success).toBe(true)
       expect(items[0]).toMatchObject({ kind: 'text', id: 'position', text: '1 / 3' })
-      /* On screen for a moment, the first card is seen on this kehikko, and kept with the order. */
+      /* On screen for a moment, the first card is seen in this space (its instance key, protocol 2.133.0), and kept with the order. */
       /* Each wait its own act: a render the timer schedules lands when its act ends. */
       await act(() => new Promise((done) => setTimeout(done, 1000)))
       await act(() => new Promise((done) => setTimeout(done, 600)))
       const kept = host.calls('state.set').at(-1) as { state: string } | undefined
-      expect(JSON.parse(kept!.state).s.wide[1]).toHaveProperty(['gh#2'])
+      expect(JSON.parse(kept!.state).s[':kehikot.references'][1]).toHaveProperty(['gh#2'])
       expect(document.querySelectorAll('[data-unseen-mark]')).toHaveLength(1)
     })
   })
@@ -2268,10 +2268,31 @@ describe('the footer: the host draws it when it says so, the page draws its own 
     expect(fresh()).toEqual(['gh#3'])
     expect(document.querySelector('li[data-ref="gh#1"] [data-marker="new-activity"]')).toBeNull()
     expect(lastFooter(host)!.find((item) => item.id === 'news')).toMatchObject({ text: '1 with new activity' })
-    /* Kept per kehikko a moment later (`keep`'s 400 ms). */
+    /* Kept per space (its instance key) a moment later (`keep`'s 400 ms). */
     await act(() => new Promise((done) => setTimeout(done, 600)))
     const kept = host.calls('state.set').at(-1) as { state: string } | undefined
-    expect(JSON.parse(kept!.state).s.wide[1]).toHaveProperty(['gh#1'])
+    expect(JSON.parse(kept!.state).s[':kehikot.references'][1]).toHaveProperty(['gh#1'])
+  })
+
+  test('a kehikko swap keeps what the space has seen: the record is the space’s instance, not the kehikko’s (protocol 2.133.0)', async () => {
+    const recent = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
+    const rows = [
+      row('gh#1', { kind: 'change', lastActivity: { login: 'mona', at: recent(1), kind: 'comment', mine: false } }),
+      row('gh#3', { kind: 'change', lastActivity: { login: 'ali', at: recent(2), kind: 'commit', mine: false } }),
+    ]
+    const door = stubDoor({ [PROJECT]: { ok: true, data: readingOf(rows) } })
+    const host = stubHost(door)
+    render(<App />)
+    act(() => host.greet(PROJECT, null, [], {}, { kehikko: { id: 3, key: 'wide', name: 'Wide' } }, CARRYING))
+    await settle()
+    const fresh = () => [...document.querySelectorAll<HTMLElement>('li[data-fresh="true"]')].map((li) => li.dataset.ref)
+    act(() => host.context(PROJECT, ['gh#1'], 'an-epic', {}, { kehikko: { id: 3, key: 'wide', name: 'Wide' } }))
+    await settle()
+    expect(fresh()).toEqual(['gh#3'])
+    /* The same space shown on another kehikko: gh#1 stays seen. */
+    act(() => host.context(PROJECT, ['gh#1'], 'an-epic', {}, { kehikko: { id: 4, key: 'narrow', name: 'Narrow' } }))
+    await settle()
+    expect(fresh()).toEqual(['gh#3'])
   })
 
   test('a header press still sorts while the footer is declared', async () => {

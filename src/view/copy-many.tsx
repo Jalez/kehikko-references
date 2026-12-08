@@ -13,7 +13,7 @@ import { stacksOf } from '@/live/stack.ts'
  */
 
 /**
- * Whether a copy takes the stacks along: the person's choice, kept per kehikko (`live/keep.ts`)
+ * Whether a copy takes the stacks along: the person's choice, kept per space (`live/keep.ts`)
  * and put beside the copy acts (the selection menu, the footer's toggle, the item menu). The row's
  * own copy button reads it from here. Off unless turned on.
  */

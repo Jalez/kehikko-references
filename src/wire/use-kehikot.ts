@@ -4,11 +4,11 @@ import { askReading, askRefresh, askTitles } from '@/live/ask.ts'
 import { untitled } from '@/live/title.ts'
 import { askEpics, type EpicsReading } from '@/live/epics.ts'
 import type { Sight } from '@/live/sight.ts'
-import { kehikkoKey } from '@/live/one-up.ts'
 import { ORDER_ITEM } from '@/live/order.ts'
 import {
   contentStamp,
   filterChoiceSchema,
+  instanceKeyOf,
   type AddressOpenResult,
   type CanvasContainer,
   type ContentChange,
@@ -274,7 +274,7 @@ export interface Kehikot {
    */
   kept: string | null | undefined
   /**
-   * Ask the host to keep this string, for this container (this module on this kehikko), after
+   * Ask the host to keep this string, for this module in this space (its instance, protocol 2.133.0), after
    * `after` ms of quiet. Fire and forget; a host that will not is not an emergency.
    */
   keep: (state: string, after?: number) => void
@@ -317,8 +317,11 @@ export interface Kehikot {
    * the scope's.
    */
   aimed: string[] | null
-  /** Which kehikko this page stands on, as the key its seen record is kept under (`kehikkoKey`); `''` with no canvases. */
-  kehikko: string
+  /**
+   * The space's instance this page stands in (protocol 2.133.0, `instanceKeyOf`): what its seen record and closed
+   * notices are kept under, whatever kehikko shows it. The root space's (`:kehikot.references`) before a context.
+   */
+  instance: string
   /** `context.dispositions`: what people have marked about why a reference closed. */
   marks: Disposition[]
   /**
@@ -376,7 +379,7 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
   const [selectionRefused, setSelectionRefused] = useState<Refusal | null>(null)
   const [epicRefs, setEpicRefs] = useState<string[] | null>(null)
   const [aimed, setAimed] = useState<string[] | null>(null)
-  const [kehikko, setKehikko] = useState('')
+  const [instance, setInstance] = useState(() => instanceKeyOf(null, id))
   const [marks, setMarks] = useState<Disposition[]>([])
   /**
    * The connection, read at the moment something is asked. Assigned from
@@ -655,7 +658,7 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
        canvas. */
     const pointed = aimedAt(context.containers ?? [], id)
     setAimed((was) => (was === pointed || (was && pointed && same(was, pointed)) ? was : pointed))
-    setKehikko(kehikkoKey(context.kehikko))
+    setInstance(instanceKeyOf(context, id))
     const marked = context.dispositions ?? []
     setMarks((was) => (JSON.stringify(was) === JSON.stringify(marked) ? was : marked))
 
@@ -921,7 +924,7 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
       keep,
       epicRefs,
       aimed,
-      kehikko,
+      instance,
       marks,
       parts,
       wholeProject,
@@ -955,7 +958,7 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
       keep,
       epicRefs,
       aimed,
-      kehikko,
+      instance,
       marks,
       parts,
       wholeProject,

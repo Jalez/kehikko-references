@@ -185,12 +185,14 @@ describe('new activity by somebody else', () => {
   })
 
   test('cleared once seen, and back when somebody acts again', () => {
-    const book: SeenBook = markSeen({}, 'wide', theirs, NOW)
-    expect(hasNewActivity(theirs, seenOf(book, 'wide', NOW))).toBe(false)
-    /* Seen on one kehikko is seen there only. */
-    expect(hasNewActivity(theirs, seenOf(book, 'other', NOW))).toBe(true)
+    /* Filed by the space's instance key (protocol 2.133.0). */
+    const here = 'wide:kehikot.references'
+    const book: SeenBook = markSeen({}, here, theirs, NOW)
+    expect(hasNewActivity(theirs, seenOf(book, here, NOW))).toBe(false)
+    /* Seen in one space is seen there only. */
+    expect(hasNewActivity(theirs, seenOf(book, 'other:kehikot.references', NOW))).toBe(true)
     const again = { ...theirs, lastActivity: { ...theirs.lastActivity, at: minutesAgo(5) } }
-    expect(hasNewActivity(again, seenOf(book, 'wide', NOW))).toBe(true)
+    expect(hasNewActivity(again, seenOf(book, here, NOW))).toBe(true)
   })
 
   test('the row: a bell and a bold title, and the bell counts it seen', () => {

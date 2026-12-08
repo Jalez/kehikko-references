@@ -1,3 +1,5 @@
+import { INSTANCE_KEY } from 'kehikot-module-protocol'
+
 import { FIT_FROM } from './fit.ts'
 import type { Reference } from './reference.ts'
 
@@ -20,7 +22,7 @@ import type { Reference } from './reference.ts'
  *
  * Work the person has not seen yet first, newest activity first; then the
  * rest by recent activity; a row with no readable date last. "Seen" is the
- * `Seen` record below, kept per kehikko through `state.set` (`keep.ts`).
+ * `Seen` record below, kept per space through `state.set` (`keep.ts`).
  */
 
 /** Below these list sizes, in CSS pixels, the page draws one card at a time. */
@@ -44,7 +46,7 @@ export function oneUpFits(width: number | null | undefined, height: number | nul
  * ------------------------------------------------------------------------ */
 
 /**
- * What one kehikko has seen: everything that moved at or before `w` (epoch
+ * What one space has seen (by its instance key, protocol 2.133.0; by its kehikko's key before): everything that moved at or before `w` (epoch
  * seconds), and each ref in `r` up to the activity it had when its card was
  * on screen. Activity that is the person's own is seen by definition.
  */
@@ -53,16 +55,23 @@ export interface Seen {
   r: Record<string, number>
 }
 
-/** Every kehikko's record, by the kehikko's key. Insertion order is least recently touched first. */
+/** Every space's record, by its instance key. Insertion order is least recently touched first. */
 export type SeenBook = Record<string, Seen>
 
 /** How far back a kehikko with no record yet counts work as unseen: three days. */
 export const LOOKBACK_SECONDS = 3 * 24 * 60 * 60
 
-/** The key a kehikko's record is written under: its `key`, else its id; `''` with no canvases. */
-export function kehikkoKey(kehikko: { id: number; key?: string } | null | undefined): string {
-  if (!kehikko) return ''
-  return kehikko.key ?? String(kehikko.id)
+/**
+ * What a book (the seen record, the closed notices: `keep.ts`) holds for a space's instance key. Since
+ * protocol 2.133.0 everything is filed under the instance key (`instanceKeyOf`), the same for every space.
+ * A book an older release wrote filed it under a kehikko's key, or `''`: found lazily here, the most
+ * recently touched such entry, for a space that has none of its own yet. Nothing is moved or deleted by
+ * reading; the next write files it under the instance key, and the older entries stay until the cap trims them.
+ */
+export function filedAt<T>(book: Readonly<Record<string, T>>, key: string): T | undefined {
+  if (Object.hasOwn(book, key)) return book[key]
+  const older = Object.keys(book).filter((one) => !INSTANCE_KEY.test(one))
+  return older.length ? book[older[older.length - 1]!] : undefined
 }
 
 /** When a row last moved, in epoch seconds: its last activity, else its date. Null when neither reads. */
@@ -73,7 +82,7 @@ export function movedAt(row: Pick<Reference, 'at' | 'lastActivity'>): number | n
 
 /** A kehikko's record, or a fresh one counting the last {@link LOOKBACK_SECONDS} as unseen. */
 export function seenOf(book: SeenBook, key: string, now: number): Seen {
-  return book[key] ?? { w: Math.floor(now / 1000) - LOOKBACK_SECONDS, r: {} }
+  return filedAt(book, key) ?? { w: Math.floor(now / 1000) - LOOKBACK_SECONDS, r: {} }
 }
 
 /** Whether a row has moved since this kehikko last saw it. The person's own last activity is seen. */
