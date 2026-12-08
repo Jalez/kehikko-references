@@ -12,7 +12,7 @@ import {
   LOOKBACK_SECONDS,
   ONE_UP_BELOW,
   isUnseen,
-  kehikkoKey,
+  filedAt,
   markSeen,
   oneUpFits,
   oneUpOrder,
@@ -21,6 +21,7 @@ import {
   seenOf,
   stepTo,
   type Seen,
+  type SeenBook,
 } from '@/live/one-up.ts'
 import { ItemMenu, useItemMenu } from '@/view/item-menu.tsx'
 import { OneUp, cardFacts } from '@/view/one-up.tsx'
@@ -80,10 +81,22 @@ describe('seen, per kehikko', () => {
     expect(next.b).toEqual({ w: 0, r: {} })
     expect(markSeen(next, 'a', { ref: '#1', at: '2026-08-26T00:00:00Z' }, NOW)).toBe(next)
   })
-  test('the kehikko key is its key, else its id', () => {
-    expect(kehikkoKey({ id: 4, key: 'wide' })).toBe('wide')
-    expect(kehikkoKey({ id: 4 })).toBe('4')
-    expect(kehikkoKey(null)).toBe('')
+  test('a space’s record is under its instance key; an older book’s kehikko entry is found lazily, the most recent, and nothing moves (protocol 2.133.0)', () => {
+    const older = { w: 1, r: {} }
+    const newer = { w: 2, r: {} }
+    const book: SeenBook = { wide: older, narrow: newer }
+    expect(filedAt(book, 'thesis:kehikot.references')).toBe(newer)
+    expect(seenOf(book, 'thesis:kehikot.references', NOW)).toBe(newer)
+    /* Once the space has its own, that is what it reads; another space with an own entry never borrows. */
+    const own = { w: 3, r: {} }
+    const after: SeenBook = { ...book, 'thesis:kehikot.references': own }
+    expect(filedAt(after, 'thesis:kehikot.references')).toBe(own)
+    expect(filedAt({ 'thesis:kehikot.references': own }, 'other:kehikot.references')).toBeUndefined()
+    expect(Object.keys(book)).toEqual(['wide', 'narrow'])
+    /* A kehikko swap: the same space's instance key, whichever kehikko, reads the same record. */
+    const marked = markSeen(after, 'thesis:kehikot.references', { ref: '#1', at: '2026-08-26T00:00:00Z' }, NOW)
+    expect(Object.keys(marked)).toContain('wide')
+    expect(seenOf(marked, 'thesis:kehikot.references', NOW).r['#1']).toBe(secs('2026-08-26T00:00:00Z'))
   })
   test('it is kept with the order, never past the protocol’s cap, and an older string still reads', () => {
     const kept = { ordering: 'moved' as const, seen: { wide: { w: 100, r: { '#1': 200 } } } }

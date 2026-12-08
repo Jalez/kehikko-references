@@ -17,7 +17,7 @@ import type { TrackerSource } from 'kehikot-module-protocol'
  * A closed notice is a failure of one source with one error: `quietKey`. It stays
  * closed while that same failure stands, and comes back when the source fails
  * differently, and when it fails again after a read that worked (`stillFailing`
- * forgets a key the moment its source stops failing). Kept per kehikko with the
+ * forgets a key the moment its source stops failing). Kept per space with the
  * rest of the kept state (`keep.ts`), never in browser storage.
  */
 

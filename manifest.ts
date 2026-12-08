@@ -40,7 +40,7 @@ export const HELP = {
       points: [
         'It holds no token and reads no tracker itself: Kehikot reads them, once, for every module.',
         'Why a closed issue closed comes from your mark when there is one, and otherwise from the tracker. A closed ref with neither is reason unknown, never counted as done.',
-        'The only thing it keeps is the order, and what you have seen, per kehikko.',
+        'The only thing it keeps is the order, and what you have seen, per space.',
       ],
     },
   ],

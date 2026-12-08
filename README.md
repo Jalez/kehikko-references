@@ -160,7 +160,7 @@ from a name.
   bell with a dot on the row and its title in bold, the sentence as tooltip and
   label; pressing it opens the page in your browser (`openOutside`). It clears
   when you select the row (here or anywhere on the kehikko) or press the bell,
-  using the seen record kept per kehikko (`live/one-up.ts`); the footer counts
+  using the seen record kept per space (`live/one-up.ts`); the footer counts
   `3 with new activity`. Only when the host says whose it was against who you
   are; when it does not know who you are there is nothing, never a guess.
 
@@ -195,7 +195,7 @@ A copy takes the stacks along only when asked. "With stack" is a checkbox beside
 the copy acts, drawn only while a selected (or, in the item menu, a listed) row is
 in a stack: in the selection menu after Copy ids, in the footer as a toggle
 after Copy and Copy ids, and in the item menu below its copies. It is off by
-default, kept per kehikko with the order (`live/keep.ts`, `k`), and read by the
+default, kept per space with the order (`live/keep.ts`, `k`), and read by the
 row's copy button too. Off, a copy is the lines (or the ids) and nothing else.
 On, after the copied lines, each stack the copied changes are in, once, bottom
 first, the ones not copied marked `(not selected)`. A line of changes is one
@@ -249,7 +249,7 @@ whole card; the arrow keys, Page Up/Down, Home and End move one card. The
 footer leads with where you are, `3 / 12`. A tall narrow column stays a list.
 
 The cards are ordered unseen first, newest activity first, then the rest by
-recent activity. "Seen" is kept per kehikko, in the string the host keeps for
+recent activity. "Seen" is kept per space, in the string the host keeps for
 this module (`state.set`, `live/keep.ts`), never in browser storage: a card on
 screen for 0.8 seconds is seen up to its current activity, the person's own
 activity is always seen, and a kehikko with no record yet counts the last three
