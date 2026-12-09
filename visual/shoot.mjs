@@ -45,12 +45,17 @@ const CASES = [
   { name: 'tooltip', narrowOnly: true, focus: 'li[data-ref] button:not([role="checkbox"])' },
 ]
 
-/** Whether anything is wider than the window, and what: the outermost elements whose right edge is past it. */
+/**
+ * Whether anything is wider than the window, and what: the outermost elements whose right edge is past it. What only a
+ * screen reader gets is clipped to a pixel and drawn nowhere — `sr-only` (the table's column names) and Radix's copy of
+ * a tooltip's words (an inline `clip`) — so its boxes are not counted.
+ */
 async function overflow(tab) {
   return tab.evaluate(() => {
     const root = document.documentElement
     const edge = root.clientWidth
-    const past = [...document.body.querySelectorAll('*')].filter((one) => one.getBoundingClientRect().right > edge + 0.5)
+    const spoken = (one) => one.closest('.sr-only, [style*="clip"]') !== null
+    const past = [...document.body.querySelectorAll('*')].filter((one) => !spoken(one) && one.getBoundingClientRect().right > edge + 0.5)
     const outermost = past.filter((one) => !past.includes(one.parentElement))
     const said = outermost.slice(0, 8).map((one) => {
       const box = one.getBoundingClientRect()
