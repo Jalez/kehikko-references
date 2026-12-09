@@ -1,7 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AddressOpenResult } from 'kehikot-module-protocol'
 
-import { needsOf, rowLayout } from '@/live/columns.ts'
+import { LIST_CONTAINER, needsOf, rowLayout } from '@/live/columns.ts'
+import { cn } from '@/lib/utils'
 import type { Reference } from '@/live/reference.ts'
 import { ReferenceRow } from './reference-row.tsx'
 
@@ -96,7 +97,15 @@ export function ReferenceList({
         <span role="columnheader">Copy</span>
       </div>
     </div>
-    <ul role="rowgroup" ref={list} data-fit={layout.fit} data-lines={layout.stacked ? 2 : 1} className="divide-border">
+    {/* The list is the container its rows' query asks (`TITLE_HIDDEN_UNDER`): its own width, never the window's. */}
+    <ul
+      role="rowgroup"
+      ref={list}
+      data-fit={layout.fit}
+      data-lines={layout.stacked ? 2 : 1}
+      data-titled={layout.titled ? 'true' : 'false'}
+      className={cn(LIST_CONTAINER, 'divide-border')}
+    >
       {rows.map((row) => (
         <ReferenceRow
           key={row.key}

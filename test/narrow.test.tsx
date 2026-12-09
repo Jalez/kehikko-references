@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import { collect } from '@/live/collect.ts'
+import { TITLE_HIDDEN_UNDER } from '@/live/columns.ts'
 import { ReferenceList } from '@/view/reference-list.tsx'
 import { Heading, ageOf } from '@/view/heading.tsx'
 import { SelectionMenu } from '@/view/selection-menu.tsx'
@@ -96,18 +97,31 @@ describe('what a row may never stop showing: the identifier, the state and the t
     for (const rule of rulesUp(found!, line)) expect(rule).not.toMatch(/(^|:)(hidden|sr-only)$/)
   })
 
-  test.each([200, 280, 380, 600])('the title is drawn at %ipx, truncated, its whole in the row’s tooltip', (width) => {
+  test.each([200, 280, 380, 600])('the title at %ipx: truncated, never `hidden`, its whole in the row’s tooltip', (width) => {
     const { container } = render(<ReferenceList rows={collect(READING)} landedOn={null} selection={[]} onPick={() => {}} onToggle={() => {}} width={width} />)
     const title = rowLine(container).querySelector('[data-title]') as HTMLElement
     expect(title.textContent).toStartWith('Until steps')
-    for (const rule of rulesUp(title, rowLine(container))) expect(rule).not.toMatch(/(^|:)(hidden|sr-only)$/)
+    /* The one rule allowed near it: the LIST's container query under 24rem, which leaves it to a screen reader. */
+    for (const rule of rulesUp(title, rowLine(container)).filter((one) => one !== TITLE_HIDDEN_UNDER)) expect(rule).not.toMatch(/(^|:)(hidden|sr-only)$/)
     expect(title.className.split(/\s+/)).toContain('truncate')
     expect(rowBox(container).getAttribute('title')).toContain('Until steps can be read from a module, a container is a picture of one')
-    /* No second, spoken-only copy: the drawn title is the accessible name at every width. */
+    /* No second, spoken-only copy: the title is the button's accessible name at every width, after the identifier. */
     expect(container.querySelector('[data-title-spoken]')).toBeNull()
+    expect(rowLine(container).textContent).toStartWith('gh#131 Until steps can be read from a module, a container is a picture of one')
   })
 
-  test('the markers carry no rule that hides them at any width', () => {
+  test('under 24rem focusing the row shows its whole title in a tooltip; from 24rem the title is on the line and there is none', async () => {
+    const { container } = render(<ReferenceList rows={collect(READING)} landedOn={null} selection={[]} onPick={() => {}} onToggle={() => {}} width={280} />)
+    fireEvent.focus(rowLine(container))
+    const tip = await screen.findByRole('tooltip')
+    expect(tip.textContent).toBe('Until steps can be read from a module, a container is a picture of one')
+    cleanup()
+    const wide = render(<ReferenceList rows={collect(READING)} landedOn={null} selection={[]} onPick={() => {}} onToggle={() => {}} width={600} />)
+    fireEvent.focus(rowLine(wide.container))
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  test('from 24rem the markers carry no rule that hides them (narrower, a row draws only its state: columns.test.tsx)', () => {
     const rows = collect([
       row('gh#131', { kind: 'change', assignees: ['ada'], reviewers: [{ login: 'mona', state: 'requested' }], lastActivity: { login: 'mona', at: '2026-08-27T08:00:00Z', kind: 'comment', mine: false } }),
     ])

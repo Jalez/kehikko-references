@@ -35,7 +35,41 @@ import { fitLook, rowFit, type FitLook, type RowFit } from './fit.ts'
  * activity, people, and the relation last. Each is still in the row's tooltip.
  * A column NO row of the list has anything for takes no room: there is nothing
  * there to line up.
+ *
+ * ## Under 24rem, a row is its identifier and its state
+ *
+ * A container one or two canvas columns wide is a tall, thin list somebody
+ * scans for a number and whether it is done. Under {@link TITLE_FROM} every row
+ * is ONE line of the checkbox, the identifier and the state (the pipeline's
+ * mark beside it on a change): no title on screen, no text column, no faces,
+ * no stack, no bell, never two lines. The title is still the row's accessible
+ * name (`sr-only`) and its tooltip; everything else is in the row's own
+ * tooltip, as at any width.
+ *
+ * The title is hidden by a container query on the list (`@container/list`,
+ * {@link TITLE_HIDDEN_UNDER}), so it follows the list's own width on every
+ * frame of a drag; this file draws the rest of the line from the same
+ * boundary, for the parts a stylesheet cannot reach: the columns, the marks,
+ * the line count and the tooltip, which is drawn outside the list.
  */
+
+/**
+ * The list width, in CSS pixels, from which a row draws its title. Narrower,
+ * a row is its identifier and its state on one line. The same boundary as
+ * {@link COPY_FROM}: a narrow list is one thing.
+ */
+export const TITLE_FROM = 384
+
+/**
+ * {@link TITLE_FROM} as the class that takes the title off the screen and
+ * leaves it in the accessible name, a container query on the list (24rem =
+ * 384px). Tailwind reads class names as written, so the boundary is spelled
+ * here beside the number and `test/narrow.test.tsx` holds the two together.
+ */
+export const TITLE_HIDDEN_UNDER = '@max-[24rem]/list:sr-only'
+
+/** The container the query above asks: the list itself, never the window. */
+export const LIST_CONTAINER = '@container/list'
 
 /** The text columns between the title and the marks, kept longest first. */
 export const KEPT = ['relation', 'people', 'activity', 'role', 'day', 'labels'] as const
@@ -125,6 +159,8 @@ export interface MarkColumns {
 export interface RowLayout {
   fit: RowFit
   look: FitLook
+  /** The title is on screen: the list is at least {@link TITLE_FROM} wide. Without it, a row is its identifier and state. */
+  titled: boolean
   /** Two lines: the identifier and title, then the relation and the marks. Every row of the list, or none. */
   stacked: boolean
   /** The text columns drawn. On two lines, at most the relation, beside the marks. */
@@ -200,6 +236,7 @@ export function rowLayout(width: number | null | undefined, needs: Needs): RowLa
   const known = typeof width === 'number' && Number.isFinite(width) && width > 0
   const room = known ? width : Infinity
   const copy = room >= COPY_FROM
+  if (room < TITLE_FROM) return untitledLayout(rowFit(width), needs)
   const tries = FITS.slice(FITS.indexOf(rowFit(width)))
   let fit = tries.find((one) => titleRoom(room, needs, fitLook(one), [], copy) >= TITLE.comfort) ?? 'tight'
   const stacked = titleRoom(room, needs, fitLook(fit), [], copy) < TITLE.least
@@ -223,6 +260,7 @@ export function rowLayout(width: number | null | undefined, needs: Needs): RowLa
   return {
     fit,
     look,
+    titled: true,
     stacked,
     columns,
     ref,
@@ -233,6 +271,32 @@ export function rowLayout(width: number | null | undefined, needs: Needs): RowLa
       : [`${gap.check}px`, 'minmax(0,1fr)', ...(columns.has('relation') ? [`${TEXT_WIDTH.relation}px`] : []), cluster, ...(copy ? [`${COPY_WIDTH}px`] : [])].join(' '),
     inner: [`${ref}ch`, 'minmax(0,1fr)', ...IN_BUTTON.filter((one) => columns.has(one)).map((one) => `${TEXT_WIDTH[one]}px`)].join(' '),
     height: stacked ? 56 : 36,
+  }
+}
+
+/**
+ * A list under {@link TITLE_FROM}: one line of the checkbox, the identifier and
+ * the state (with the pipeline's mark where a row of the list has one), at the
+ * marks' size the width says. The title's column stays in the button's grid,
+ * empty on screen, for the title the container query leaves to a screen reader.
+ */
+function untitledLayout(fit: RowFit, needs: Needs): RowLayout {
+  const look = fitLook(fit)
+  const gap = gapsOf(look)
+  const marks = { ...markColumns(needs, look), stack: 0, assigned: 0, review: 0, bell: 0 }
+  const ref = refOf(needs, look)
+  return {
+    fit,
+    look,
+    titled: false,
+    stacked: false,
+    columns: new Set(),
+    ref,
+    marks,
+    copy: false,
+    outer: [`${gap.check}px`, 'minmax(0,1fr)', `${marksWidth(marks, gap.marks)}px`].join(' '),
+    inner: [`${ref}ch`, 'minmax(0,1fr)'].join(' '),
+    height: 36,
   }
 }
 
