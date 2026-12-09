@@ -565,29 +565,45 @@ undone by `not-sr-only`, which sets `width: auto`.)
 - **The identifier's column** is as wide as the longest in the list, in its own
   font's `ch`, right-aligned so the digits line up; up to 16 characters (9 in a
   narrow list), past which an identifier loses its repository, never its number.
-- **Never dropped:** the identifier, the state, the title (truncated) and the
-  markers. The identifier is what somebody is looking for, the state is what
-  they came to check, and the markers say whether somebody already holds it.
+- **Never dropped:** the identifier and the state. The identifier is what
+  somebody is looking for, the state is what they came to check. From 24rem of
+  the list the title (truncated) and the markers are drawn too; the markers say
+  whether somebody already holds it.
+- **Under 24rem, the identifier and the state on one line.** A container one or
+  two canvas columns wide is a tall, thin list scanned for a number and whether
+  it is done. Every row is the checkbox, the identifier and the state's glyph
+  (its words are its label and tooltip), with a change's CI mark beside it: no
+  title on screen, no text column, no faces, stack or bell, never two lines. The
+  title leaves the screen through a container query on the list itself
+  (`@container/list`, `TITLE_HIDDEN_UNDER` in `live/columns.ts`, never the
+  window) and stays the row button's accessible name; pointing at or focusing
+  the button shows the whole title in a tooltip, and the row's own `title` still
+  says everything. A fresh row's identifier is bold, standing for the bold title
+  it would have. The same 24rem `TITLE_FROM` draws the rest of the line, for
+  what a stylesheet cannot reach: the columns, the marks, the line count and
+  the tooltip, which is drawn outside the list.
 - **A title the reading has not got** is said by the reference (`Pull request
   gh#230, title not read`), never by the last activity, and the host is asked
   to read it (`tracker.refresh` by ref), once while the page stands in its
   project.
 
-### Compact rows: the title stays, the slack goes
+### Compact rows: the slack goes
 
-The fit starts from the list's width, and folds further until the title has 144
-pixels:
+The fit starts from the list's width:
 
 | List width | Fit starts at | What gives way |
 | --- | --- | --- |
-| under 240px | `tight` | Gaps and padding inside the row; markers in 20px boxes edge to edge, the pipeline's box under the state's; **one** face per marker and `+N`, overlapping further |
-| 240–319px | `narrow` | The same, **two** faces per marker |
-| 320–383px | `snug` | The row's gaps; three faces, 24px marks |
-| 384px and up | `wide` | Nothing; the copy button is drawn |
+| under 240px | `tight` | The identifier and the state only; gaps and padding inside the row; the state in a 20px box, the CI mark's box under it |
+| 240–319px | `narrow` | The same |
+| 320–383px | `snug` | The identifier and the state only; the row's gaps; 24px marks |
+| 384px and up | `wide` | Nothing; the title, the markers and the copy button are drawn |
 
+From 384px, where the title is drawn, the fit folds further — `snug`, `narrow`,
+`tight`: three faces per marker, then two, then **one** and `+N`, overlapping
+further, marks in 20px boxes edge to edge — until the title has 144 pixels.
 The `+N` always says how many more, and each marker's label names everybody.
 
-A row is one line, 36 pixels, wherever that leaves the title 96. Where the
+From 384px a row is one line, 36 pixels, wherever that leaves the title 96. Where the
 list's markers would not (a narrow list of stacked, reviewed changes), **every**
 row of the list is two lines: the identifier and the title on the first, the
 relation and the markers on the second. It used to be each row for itself, so a
@@ -853,10 +869,14 @@ of the shared reading is Jalez/kehikko#25.
 - `test/order.test.ts` holds every order to being a permutation and holds the two
   judgement calls. `test/keep.test.ts` throws nine kinds of rubbish at what the
   host hands back. `test/narrow.test.tsx` holds which pieces of a row are allowed
-  to carry a hiding rule at all — never the identifier, the state or the
-  markers; the title only under 24rem of the frame, and then in the accessible
-  name and the tooltip — that the row is one line, and that every threshold is
-  a container query and never a viewport one. Its
+  to carry a hiding rule at all — never the identifier or the state; the title
+  only under 24rem of the list, through the list's container query, and then in
+  the accessible name and a tooltip on focus — that the row is one line, and
+  that no threshold is a viewport one. `test/columns.test.tsx` holds the narrow
+  line itself (the identifier, the state and CI, nothing else, one line) and
+  that the query and `TITLE_FROM` are one boundary; `visual/shoot.mjs` holds it
+  in a real browser at 380, 280 and 200 px (no row taller than one line, no
+  title on screen, the tooltip on focus) and photographs it. Its
   second half is the table's heading: that the count always names both numbers,
   that the whole of it is on the heading's own `title`, and that every order —
   including the two whose column a narrow row drops — stays reachable.

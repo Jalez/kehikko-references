@@ -1,4 +1,7 @@
+import type { ReactElement } from 'react'
+
 import { Checkbox } from '@/components/ui/checkbox'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { activitySaid, reviewOf } from '@/live/activity.ts'
 import { assignedSaid } from '@/live/markers.ts'
@@ -9,7 +12,7 @@ import { roleSaid } from '@/live/roles.ts'
 import { relationCell, tieSaid } from '@/live/ties.ts'
 import { stackSentence } from '@/live/stack.ts'
 import { Markers } from './markers.tsx'
-import { aloneLayout, gapsOf, type RowLayout } from '@/live/columns.ts'
+import { TITLE_HIDDEN_UNDER, aloneLayout, gapsOf, type RowLayout } from '@/live/columns.ts'
 import { titleSaid, whatItIs } from '@/live/title.ts'
 import { CopyButton } from './copy-button.tsx'
 
@@ -80,17 +83,24 @@ import { CopyButton } from './copy-button.tsx'
  * `columns.ts`; whatever goes is in the row's tooltip, and the relation is
  * still read aloud.
  *
- * Never dropped, at any width: **the identifier, the title, the state and the
- * markers** (`markers.tsx`: the stack, who is assigned, where the review
- * stands, and activity by somebody else). The identifier is what somebody is
- * looking for; the title, truncated, is what tells two rows apart without
- * hovering each; the state is what they came to check; the markers say whether
- * somebody already holds it, which is what a narrow list beside a journey is
- * for (#25). Nor is the checkbox: selecting is the row's verb.
+ * Never dropped, at any width: **the identifier and the state**. The
+ * identifier is what somebody is looking for; the state is what they came to
+ * check. Nor is the checkbox: selecting is the row's verb. From 24rem of the
+ * list the title and the markers are drawn too (`markers.tsx`: the stack, who
+ * is assigned, where the review stands, and activity by somebody else): the
+ * title, truncated, tells two rows apart without hovering each; the markers say
+ * whether somebody already holds it (#25).
  *
- * One line, 36 pixels, wherever the title has room on it. Where it has not,
- * EVERY row of the list is two — the markers and the relation under the title —
- * rather than only the rows with the most to say.
+ * Under 24rem — a container one or two canvas columns wide, tall and thin — a
+ * row is ONE line: the checkbox, the identifier and the state, with a change's
+ * pipeline beside it (`columns.ts`, `TITLE_FROM`). The title leaves the screen
+ * through a container query on the list and stays the button's accessible
+ * name; pointing at or focusing the button shows it whole in a tooltip, and the
+ * rest is in the row's tooltip as at any width.
+ *
+ * From 24rem, one line, 36 pixels, wherever the title has room on it. Where it
+ * has not, EVERY row of the list is two — the markers and the relation under
+ * the title — rather than only the rows with the most to say.
  *
  * A row with no title says what it is by its reference (`live/title.ts`); the
  * last activity never stands in the title's place.
@@ -150,15 +160,32 @@ export function overview(row: Reference, now: number = Date.now()): string {
   return parts.join(' · ')
 }
 
-/** The identifier: its number is never cut, its repository is when the column has no room for both. */
-function Identifier({ text }: { text: string }) {
+/**
+ * The identifier: its number is never cut, its repository is when the column has no room for both.
+ * `strong` where it stands for a fresh row's bold title, which a narrow list does not draw.
+ */
+function Identifier({ text, strong = false }: { text: string; strong?: boolean }) {
   const at = text.search(/[#!]\d+$/)
   const head = at > 0 ? text.slice(0, at) : ''
   return (
-    <span data-ref-text className="flex min-w-0 justify-end font-mono text-xs tabular-nums text-muted-foreground">
+    <span data-ref-text className={cn('flex min-w-0 justify-end font-mono text-xs tabular-nums', strong ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
       <span className="min-w-0 truncate">{head}</span>
       <span className="shrink-0">{text.slice(head.length)}</span>
     </span>
+  )
+}
+
+/**
+ * The whole title as the row button's tooltip, on hover and on keyboard focus, where the list
+ * does not draw it (under 24rem, `layout.titled`). With no title to say, the button alone.
+ */
+function TitleTip({ title, children }: { title: string | null; children: ReactElement }) {
+  if (title === null) return children
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent>{title}</TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -296,9 +323,12 @@ export function ReferenceRow({
           only responds to a mouse would have been a regression dressed as a
           feature. */}
       <span role="cell" className={cn('flex min-w-0', layout.stacked && 'col-span-2')}>
+      <TitleTip title={layout.titled ? null : titleSaid(row)}>
       <button
         type="button"
         onClick={() => onPick(row.ref)}
+        /* Under 24rem the title's own tooltip, not the row's over it (the markers' reason). */
+        title={layout.titled ? undefined : ''}
         className={cn(
           /* The identifier's font, so that its column's `ch` are its own characters. */
           'grid h-9 min-w-0 flex-1 items-center text-left font-mono text-xs hover:bg-accent/60',
@@ -306,13 +336,14 @@ export function ReferenceRow({
         )}
         style={{ gridTemplateColumns: layout.inner, columnGap: `${gap.inner}px` }}
       >
-        <Identifier text={row.ref} />
-
-        {/* The title at every width, truncated: the row's tooltip says all of it. It
-            used to be dropped under 24rem of the frame (issue #24), which left a
-            narrow list a column of numbers; a few words of title are what tell
-            two rows apart at a glance. */}
-        <span data-title className={cn('block min-w-0 truncate font-sans text-sm', !row.title.trim() && 'text-muted-foreground italic', fresh && 'font-semibold')}>
+        <Identifier text={row.ref} strong={fresh && !layout.titled} />
+        {/* A space between the two, so the accessible name reads "#41 Fix the login", not "#41Fix". A grid drops it from the layout. */}
+        {' '}
+        {/* The title, truncated, from 24rem of the list: the row's tooltip says all of it, and a
+            few words of it are what tell two rows apart at a glance. Under 24rem a container
+            query on the list takes it off the screen and leaves it the button's accessible name;
+            the button's tooltip says it whole. */}
+        <span data-title className={cn('block min-w-0 truncate font-sans text-sm', TITLE_HIDDEN_UNDER, !row.title.trim() && 'text-muted-foreground italic', fresh && 'font-semibold')}>
           {titleSaid(row)}
         </span>
 
@@ -369,6 +400,7 @@ export function ReferenceRow({
           </span>
         )}
       </button>
+      </TitleTip>
       </span>
 
       {/* What this row closes, what closed it, what it is part of (protocol 2.26.0) — the most

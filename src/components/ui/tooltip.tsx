@@ -32,8 +32,10 @@ function TooltipContent({ className, sideOffset = 4, children, ...props }: React
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         sideOffset={sideOffset}
+        collisionPadding={8}
         className={cn(
-          'z-50 max-w-72 rounded-md bg-foreground px-2.5 py-1.5 text-xs whitespace-pre-line text-background shadow-md',
+          /* Never wider than the container's window, less a margin: at 200 and 280 pixels an 18rem tooltip ran off its edge. */
+          'z-50 max-w-[min(18rem,calc(100vw-1rem))] rounded-md bg-foreground px-2.5 py-1.5 text-xs whitespace-pre-line text-background shadow-md',
           className,
         )}
         {...props}

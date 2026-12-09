@@ -5,10 +5,11 @@
  * corner on the canvas: the window never resizes, so this is measured on the
  * list itself (`reference-list.tsx`), never on the viewport.
  *
- * What never goes, at any width: the identifier, the state and the title. The
- * title is truncated with the row's tooltip saying all of it, rather than
- * dropped; under 24rem it used to be dropped, which left a narrow list a column
- * of numbers nobody could read without hovering each.
+ * What never goes, at any width: the identifier and the state. From 24rem the
+ * title is drawn too, truncated, with the row's tooltip saying all of it. Under
+ * 24rem — a container one or two canvas columns wide — a row is the identifier
+ * and the state on one line, the title in its tooltip and its accessible name
+ * (`live/columns.ts`, `TITLE_FROM`).
  *
  * What gives way, in order, as the list narrows:
  *

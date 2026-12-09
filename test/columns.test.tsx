@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 
 import { collect } from '@/live/collect.ts'
-import { KEPT, TITLE, aloneLayout, markColumns, marksWidth, needsOf, rowLayout, titleKeeps, titleRoom, type TextColumn } from '@/live/columns.ts'
+import { KEPT, LIST_CONTAINER, TITLE, TITLE_FROM, TITLE_HIDDEN_UNDER, aloneLayout, markColumns, marksWidth, needsOf, rowLayout, titleKeeps, titleRoom, type TextColumn } from '@/live/columns.ts'
 import { fitLook } from '@/live/fit.ts'
 import { titleSaid, untitled } from '@/live/title.ts'
 import { ReferenceList } from '@/view/reference-list.tsx'
@@ -134,9 +134,13 @@ describe('every row of a list is on the same columns, whatever it holds', () => 
       expect(new Set(drawn(MIXED, width).map((li) => li.dataset.lines)).size).toBe(1)
       cleanup()
     }
-    expect(drawn(MIXED, 200)[0]!.dataset.lines).toBe('2')
+    /* Two lines only where the title is drawn and has no room beside the marks; under 24rem there is no title on the line. */
+    expect(drawn(MIXED, 384)[0]!.dataset.lines).toBe('2')
     cleanup()
-    expect(drawn(MIXED, 480)[0]!.dataset.lines).toBe('1')
+    for (const width of [200, 280, 320, 380, 480]) {
+      expect(drawn(MIXED, width)[0]!.dataset.lines).toBe('1')
+      cleanup()
+    }
   })
 
   test('pressing a bell moves nothing: its column stays while some row has somebody else’s activity', () => {
@@ -145,25 +149,28 @@ describe('every row of a list is on the same columns, whatever it holds', () => 
     expect(geometry(drawn(MIXED, 700, [])[0]!, 700)).toEqual(before)
   })
 
-  test('no row sizes itself: no container query and no flex in what lays its columns out', () => {
+  test('no row sizes itself: no container query of its own and no flex in what lays its columns out', () => {
     const lis = [...drawn(MIXED, 320), ...drawn(MIXED, 700), ...drawn(MIXED, 1400)]
     /* The relation is a drawn column at 1400, read aloud at 700. */
     expect(new Set(lis.map((li) => li.querySelector('[data-relation]')!.className.includes('sr-only')))).toEqual(new Set([true, false]))
     for (const li of lis) {
       for (const el of [li, ...li.querySelectorAll<HTMLElement>('*')]) {
-        for (const one of el.className.toString().split(/\s+/)) expect(one).not.toMatch(/^@|not-sr-only/)
+        /* The one query a row carries is the LIST's (`@container/list`, on the <ul>): the title, the same on every row. */
+        for (const one of el.className.toString().split(/\s+/).filter((c) => c !== TITLE_HIDDEN_UNDER)) expect(one).not.toMatch(/^@|not-sr-only/)
       }
     }
   })
 })
 
 describe('the title wins the width', () => {
-  test('it is drawn on every row at every width, never the activity in its place, and keeps what it is owed', () => {
+  test('from 24rem it is drawn on every row, never the activity in its place, and keeps what it is owed', () => {
     for (const width of WIDTHS) {
       for (const li of drawn(MIXED, width)) {
         const title = li.querySelector('[data-title]') as HTMLElement
         expect(title.textContent).not.toBe('')
         expect(title.textContent).not.toMatch(/merged it|ago/)
+        /* Narrower, the list's container query takes it off the screen (the next test). */
+        if (width < TITLE_FROM) continue
         const at = geometry(li, width)
         expect(at.title![1]).toBeGreaterThanOrEqual(TITLE.least)
         if (Object.keys(at).some((name) => (KEPT as readonly string[]).includes(name)) && li.dataset.lines === '1') {
@@ -172,6 +179,43 @@ describe('the title wins the width', () => {
       }
       cleanup()
     }
+  })
+
+  test('under 24rem every row is one line of the identifier and the state; the title is spoken and in a tooltip', () => {
+    for (const width of [200, 280, 320, 380, TITLE_FROM - 1]) {
+      const layout = rowLayout(width, needsOf(MIXED))
+      expect(layout).toMatchObject({ titled: false, stacked: false, copy: false, height: 36 })
+      expect([...layout.columns]).toEqual([])
+      /* The state and, where a row of the list has one, the pipeline: no stack, faces or bell. */
+      expect(layout.marks).toMatchObject({ stack: 0, assigned: 0, review: 0, bell: 0 })
+      const lis = drawn(MIXED, width, ['gh#246'])
+      for (const li of lis) {
+        expect(li.dataset.lines).toBe('1')
+        expect(li.querySelector('[data-relation]')!.className).toBe('sr-only')
+        expect([...li.querySelectorAll('[data-markers] > *')].map((m) => ((m as HTMLElement).dataset.marker ?? (m as HTMLElement).dataset.slot)!.split('-')[0])).toEqual(['state', 'pipeline'])
+        const title = li.querySelector('[data-title]') as HTMLElement
+        expect(title.className.split(/\s+/)).toContain(TITLE_HIDDEN_UNDER)
+        /* The row button's own tooltip, not the row's over it. */
+        expect(li.querySelector('button:not([role="checkbox"])')!.getAttribute('title')).toBe('')
+      }
+      /* Every row on the same columns still. */
+      const all = lis.map((li) => geometry(li, width))
+      for (const one of all) expect(one).toEqual(all[0]!)
+      cleanup()
+    }
+    /* A fresh row's bold title is not on the line: its identifier is bold instead. */
+    const fresh = drawn(MIXED, 280, ['gh#246']).find((li) => li.dataset.ref === 'gh#246')!
+    expect(fresh.querySelector('[data-ref-text]')!.className.split(/\s+/)).toContain('font-semibold')
+  })
+
+  test('the query and the number are one boundary, asked of the list', () => {
+    expect(TITLE_HIDDEN_UNDER).toBe(`@max-[${TITLE_FROM / 16}rem]/list:sr-only`)
+    expect(LIST_CONTAINER).toBe('@container/list')
+    const { container } = render(<ReferenceList rows={MIXED} landedOn={null} selection={[]} onPick={() => {}} onToggle={() => {}} width={700} />)
+    expect(container.querySelector('ul[role="rowgroup"]')!.className.split(/\s+/)).toContain(LIST_CONTAINER)
+    /* From 24rem the title is on the line and the button has no tooltip of its own. */
+    expect(container.querySelector('ul[role="rowgroup"]')!.getAttribute('data-titled')).toBe('true')
+    expect(container.querySelector('li[data-ref] button:not([role="checkbox"])')!.hasAttribute('title')).toBe(false)
   })
 
   test('the columns go in one stated order, by width alone: labels, date, role, activity, people, relation', () => {
@@ -257,7 +301,7 @@ describe('the relation, where it has no column', () => {
     const tiny = drawn(MIXED, 200).find((one) => one.dataset.ref === 'gh#241')!
     expect((tiny.querySelector('[data-relation]') as HTMLElement).className).toBe('sr-only')
     cleanup()
-    const li = drawn(MIXED, 320).find((one) => one.dataset.ref === 'gh#241')!
+    const li = drawn(MIXED, 384).find((one) => one.dataset.ref === 'gh#241')!
     expect(li.dataset.lines).toBe('2')
     const cell = li.querySelector('[data-relation]') as HTMLElement
     expect(cell.className.split(/\s+/)).toEqual(expect.arrayContaining(['row-start-2', 'col-start-2']))
