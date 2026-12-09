@@ -6,7 +6,6 @@ import { askEpics, type EpicsReading } from '@/live/epics.ts'
 import type { Sight } from '@/live/sight.ts'
 import { ORDER_ITEM } from '@/live/order.ts'
 import {
-  contentStamp,
   filterChoiceSchema,
   instanceKeyOf,
   type AddressOpenResult,
@@ -66,9 +65,33 @@ const AS_KEPT: KeptCodec<string> = { read: (state) => state, write: (kept) => ke
  * for this epic — or for no epic in particular, which counts for any — is a
  * reason to ask the host again. The cost of listening to all of them is a
  * re-read that answers what was already drawn.
+ *
+ * It is the NEWEST such change — its instant, with every entry at that
+ * instant — not the list of them. The host keeps only its newest 64 changes,
+ * and the one it drops is always the oldest: with the list, every change of
+ * this epic pushed out by other epics' news moved the stamp and re-asked
+ * `steps.list` and `epic.get` for nothing. Once every one has been pushed out
+ * it is '', which is not news either (`isNews`).
  */
 export function epicStamp(content: readonly ContentChange[] | undefined, epic: string): string {
-  return contentStamp(content, { sources: [...new Set((content ?? []).map((one) => one.source))], epic })
+  const matching = (content ?? []).filter((one) => one.epic === null || one.epic === epic)
+  let newest = Number.NEGATIVE_INFINITY
+  for (const one of matching) newest = Math.max(newest, Date.parse(one.at))
+  return matching
+    .filter((one) => Date.parse(one.at) === newest)
+    .map((one) => `${one.source} ${one.epic ?? '*'} ${one.at}`)
+    .sort()
+    .join('\n')
+}
+
+/**
+ * Whether the stamp an open epic has now asks it again, after the one it was
+ * last read at. A different newest change does; '' — the host's list holding
+ * none for it any more, because they were all pushed out or the host started
+ * again — does not: nothing in the epic changed.
+ */
+export function isNews(stamp: string, last: string): boolean {
+  return stamp !== '' && stamp !== last
 }
 
 /**
@@ -696,8 +719,9 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
       stampOn.current = stamp
       readEpic()
     } else if (stamp !== stampOn.current) {
+      const news = isNews(stamp, stampOn.current)
       stampOn.current = stamp
-      readEpic('again')
+      if (news) readEpic('again')
     }
 
     if (!moved) {
