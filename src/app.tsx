@@ -19,6 +19,7 @@ import { declaresFooter, footerItems, footerPressed } from '@/live/footer.ts'
 import { DEFAULT_ORDER, order, orderItem, orderPressed, type Ordering } from '@/live/order.ts'
 import {
   KEHIKKO,
+  PICKED,
   SHOW_ALL,
   focusOf,
   outOfFocus,
@@ -352,8 +353,10 @@ export function App() {
    */
   const everythingInProject = useCallback(async (): Promise<Settled> => {
     setFilterRefused(null)
-    const { [KEHIKKO]: _picked, ...rest } = chosen
-    const settled = await setFilters(rest)
+    /* Only the pick: the role and time switches in the same group stay as they were. */
+    const { [KEHIKKO]: switches, ...rest } = chosen
+    const others = Array.isArray(switches) ? switches.filter((id) => id !== PICKED) : []
+    const settled = await setFilters(others.length ? { ...rest, [KEHIKKO]: others } : rest)
     if (!settled.ok) setFilterRefused(settled.why)
     return settled
   }, [chosen, setFilters])
@@ -833,6 +836,7 @@ export function App() {
         showing: shown.length,
         total: rows.length,
         scope: sifting.scope?.from ?? null,
+        also: sifting.only,
         at: sight.reading.at,
         unread: sight.reading.missing,
         fresh: fresh.size,
@@ -1029,6 +1033,7 @@ export function App() {
           showing={shown.length}
           total={rows.length}
           scope={sifting.scope?.from ?? null}
+          also={sifting.only}
           at={held.at}
           unread={held.missing}
           fresh={fresh.size}

@@ -22,6 +22,7 @@ import {
   type Sighting,
 } from 'kehikot-module-protocol/facets'
 
+import { ASSIGNEE, REVIEWER, SPANS, activeAt, cutoffOf, rolesSaid, spanIn } from './only.ts'
 import type { Reference } from './reference.ts'
 import type { RoleRefs } from './roles.ts'
 
@@ -224,9 +225,34 @@ export interface Sifting {
    * still hides what they asked it to hide.
    */
   held: readonly string[]
+  /**
+   * The refs the "Show only" group's role switches narrow to — the union of the roles switched on — or
+   * `null` for "not narrowed by role". `null` as well when a role is switched on and the reading does
+   * not say who the person is: a role nobody knows narrows nothing, as an epic not read does.
+   */
+  mine: readonly string[] | null
+  /**
+   * The instant, in milliseconds, a row's last activity has to be at or after: the "Show only" group's
+   * spans and any span typed into the query (`updated:2h`). `null` for "not narrowed by time". See
+   * `only.ts`.
+   */
+  since: number | null
+  /** What the role and time switches say, for the heading: `reviewer`, `updated in 6 h`. Empty when neither narrows. */
+  only: readonly string[]
 }
 
-export const EVERYTHING: Sifting = { query: '', hidden: [], scope: null, picked: null, marks: [], parts: [], held: [] }
+export const EVERYTHING: Sifting = {
+  query: '',
+  hidden: [],
+  scope: null,
+  picked: null,
+  marks: [],
+  parts: [],
+  held: [],
+  mine: null,
+  since: null,
+  only: [],
+}
 
 /**
  * The four group ids, named because three things have to agree on them: the
@@ -267,8 +293,25 @@ export const MINE = 'mine'
  */
 export const FAILING = 'failing'
 
-/** The option of the `kehikko` group that narrows to the canvas selection. */
+/**
+ * The option of the `kehikko` group that narrows to the canvas selection.
+ *
+ * ## The `kehikko` group is "Show only" now, and holds the role and time switches too
+ *
+ * Jalez/kehikko#783 asked for two more narrowings — updated within a span, and
+ * my role — that combine with each other and with everything else. A fifth
+ * group was not there to take: `LIMITS.FILTER_GROUPS` is four, and raising it
+ * would make every released host refuse this module's offer. The Scope group
+ * is one answer, so a role there cannot combine with "This epic"; `hide` is the
+ * protocol's facets. The kehikko pick was a choice with two options — a switch
+ * spelled as a choice — so it became a `toggles` group, `Show only`, and its
+ * switches are `Picked here`, `I’m assignee`, `I’m reviewer` and the spans
+ * (`only.ts`). Its id stayed `kehikko`, so a container keeps its place; a
+ * stored `picked` from before is a string under a toggles group, which the host
+ * reads as nothing on, and which this module still reads as the pick.
+ */
 export const PICKED = 'picked'
+export { ASSIGNEE, REVIEWER }
 
 /**
  * The choice that shows every row: Everything in the scope, every other group
@@ -284,7 +327,12 @@ export const SHOW_ALL: FilterChoice = { [SCOPE]: ALL }
 /** Whether anything is being hidden by choice. Drives the count and what `goto` has to undo. */
 export function narrowing(sifting: Sifting): boolean {
   return (
-    sifting.query.trim() !== '' || sifting.hidden.length > 0 || sifting.scope !== null || sifting.picked !== null
+    sifting.query.trim() !== '' ||
+    sifting.hidden.length > 0 ||
+    sifting.scope !== null ||
+    sifting.picked !== null ||
+    sifting.mine !== null ||
+    sifting.since !== null
   )
 }
 
@@ -352,6 +400,8 @@ export interface Canvas {
    * The host is on "All epics" (`context.scope: 'project'`, protocol 2.9.0). See `wholeProject`.
    */
   wholeProject?: boolean
+  /** What "Updated within" measures back from, in milliseconds. Now, unless a test holds it still. */
+  now?: number
 }
 
 /**
@@ -452,14 +502,29 @@ export function offer(
    * The count is of the ROWS the selection reaches, not of the selection: a
    * pick can name references this project's tracker does not hold.
    */
+  /*
+   * The role and time switches beside it (see `PICKED`), always offered whole for
+   * the same reason: a switch that is on and no longer offered is dropped by the
+   * host, and would silently switch itself off. The roles only while the reading
+   * says who the person is, as in the Scope group. The time counts are taken now
+   * and go stale until the next reading: nothing here ticks.
+   */
+  const now = canvas.now ?? Date.now()
+  const since = (cutoff: number) => rows.filter((row) => (activeAt(row) ?? -Infinity) >= cutoff).length
   const kehikko: FilterGroup = {
     id: KEHIKKO,
-    label: 'Kehikko',
+    label: 'Show only',
+    kind: 'toggles',
     options: [
-      { id: ALL, label: `Everything ${rows.length}` },
       { id: PICKED, label: `Picked here ${reach(selection)}` },
+      ...(roles
+        ? [
+            { id: ASSIGNEE, label: `I’m assignee ${roles.assignee.length}` },
+            { id: REVIEWER, label: `I’m reviewer ${roles.reviewer.length}` },
+          ]
+        : []),
+      ...SPANS.map((one) => ({ id: one.id, label: `${one.label} ${since(cutoffOf(one.span, now))}` })),
     ],
-    fallback: ALL,
   }
 
   /* The shared vocabulary, counted over the whole reading with the marks in
@@ -477,8 +542,58 @@ export function offer(
      * this search LOOKS AT. No count in it — the number a reader wants about a
      * query changes on every keystroke, and is drawn in the page instead.
      */
-    { id: SEARCH, label: 'Filter by number, title, label or person', kind: 'text', options: [] },
+    { id: SEARCH, label: SEARCH_LABEL, kind: 'text', options: [] },
   ]
+}
+
+/**
+ * The typed query's label, which the host uses as its placeholder and accessible name: what the
+ * search looks at, and that a span can be typed (`updated:2h`, `only.ts`). At most `FILTER_LABEL`.
+ */
+export const SEARCH_LABEL = 'Number, title, label, person or updated:2h'
+
+/** The switches on in the `kehikko` group: a list, or the pick as it was stored before it was one. */
+function switchesIn(value: string | readonly string[] | undefined): Set<string> {
+  if (Array.isArray(value)) return new Set(value)
+  return new Set(value === PICKED ? [PICKED] : [])
+}
+
+/** The words of a query that are not a typed span. */
+function termsOf(query: string): string[] {
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((term) => term && !spanIn(term))
+}
+
+/**
+ * The role and time switches, and any typed span, as one narrowing. See `only.ts`.
+ *
+ * Several spans switched on are the widest of them (any is enough); a typed span narrows on top of
+ * them, as every group narrows on top of the others.
+ */
+function onlyOf(on: ReadonlySet<string>, query: string, roles: RoleRefs | null, now: number): Pick<Sifting, 'mine' | 'since' | 'only'> {
+  const only: string[] = []
+  const assignee = on.has(ASSIGNEE)
+  const reviewer = on.has(REVIEWER)
+  let mine: string[] | null = null
+  if (roles && (assignee || reviewer)) {
+    mine = [...new Set([...(assignee ? roles.assignee : []), ...(reviewer ? roles.reviewer : [])])]
+    only.push(rolesSaid(assignee, reviewer)!)
+  }
+  const cutoffs: number[] = []
+  const widest = SPANS.filter((one) => on.has(one.id)).sort((a, b) => cutoffOf(a.span, now) - cutoffOf(b.span, now))[0]
+  if (widest) {
+    cutoffs.push(cutoffOf(widest.span, now))
+    only.push(widest.said)
+  }
+  for (const term of query.split(/\s+/)) {
+    const typed = spanIn(term)
+    if (!typed) continue
+    cutoffs.push(cutoffOf(typed.span, now))
+    only.push(typed.said)
+  }
+  return { mine, since: cutoffs.length ? Math.max(...cutoffs) : null, only }
 }
 
 /**
@@ -502,11 +617,13 @@ export function offer(
 export function siftingOf(chosen: FilterChoice, canvas: Canvas = {}): Sifting {
   const { selection = [], epicRefs = null, aimed = null, marks = [], parts = [], roles = null, failing = null } = canvas
   const query = chosen[SEARCH]
+  const typed = typeof query === 'string' ? query.slice(0, LIMITS.FILTER_TEXT) : ''
+  const on = switchesIn(chosen[KEHIKKO])
   const scope = chosen[SCOPE]
   /* "All epics": Everything unless a person asked for picked containers or a role. See `restsOnEverything`. */
   const whole = restsOnEverything(canvas)
   return {
-    query: typeof query === 'string' ? query.slice(0, LIMITS.FILTER_TEXT) : '',
+    query: typed,
     hidden: hiddenIn(chosen, HIDE),
     /* Anything but an explicit `all` is the resting option, which narrows. */
     /* A My role option narrows to the rows the reading says; with no word on
@@ -525,10 +642,11 @@ export function siftingOf(chosen: FilterChoice, canvas: Canvas = {}): Sifting {
           : copied(scopeOf(epicRefs, aimed)),
     /* Copied, so that a sifting is a value: the arrays the host handed over are
        state elsewhere and a later context replaces them. */
-    picked: chosen[KEHIKKO] === PICKED ? [...selection] : null,
+    picked: on.has(PICKED) ? [...selection] : null,
     marks: [...marks],
     parts: [...parts],
     held: [...selection],
+    ...onlyOf(on, typed, roles, canvas.now ?? Date.now()),
   }
 }
 
@@ -656,7 +774,9 @@ export function focusOf(rows: readonly Reference[], sifting: Sifting): Focus | n
  * just found.
  */
 export function sift(rows: readonly Reference[], sifting: Sifting): Reference[] {
-  const terms = sifting.query.toLowerCase().split(/\s+/).filter(Boolean)
+  const terms = termsOf(sifting.query)
+  const mine = sifting.mine === null ? null : new Set(sifting.mine)
+  const since = sifting.since
   const picked = sifting.picked === null ? null : new Set(sifting.picked)
   const scope = sifting.scope === null ? null : new Set(sifting.scope.refs)
   /* The parts picked out in the host's bar, first, and by the protocol's own
@@ -670,6 +790,8 @@ export function sift(rows: readonly Reference[], sifting: Sifting): Reference[] 
        would show a row for a pick that was never about it. */
     if (scope && !scope.has(row.ref)) return false
     if (picked && !picked.has(row.ref)) return false
+    if (mine && !mine.has(row.ref)) return false
+    if (since !== null && (activeAt(row) ?? -Infinity) < since) return false
     return matches(row, terms)
   })
   /* The toggles through the facets module's own `sift`, so that "a row with no
