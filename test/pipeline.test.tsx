@@ -110,6 +110,7 @@ describe('the mark', () => {
   })
 
   test('with a link and no host to hand it to, it is an ordinary new-tab link', () => {
+    /* The press is not followed: `test/setup.ts` stops happy-dom from opening the page, which once fetched GitLab. */
     const { container } = draw([change('success', { pipelineUrl: URL })])
     const mark = container.querySelector('[data-marker="pipeline-success"]') as HTMLAnchorElement
     expect(mark.getAttribute('target')).toBe('_blank')
