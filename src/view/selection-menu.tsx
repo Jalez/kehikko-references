@@ -12,6 +12,7 @@ import {
 import { linkSaid, NOT_IN_ANY_EPIC, type EpicsState } from '@/live/epics.ts'
 import { openOutside } from '@/live/links.ts'
 import type { CopyKind } from './copy-many.tsx'
+import { BatchItems, type Batch } from './batch-menu.tsx'
 import { copiedSaid, type Copied } from '@/live/copy.ts'
 
 /**
@@ -130,6 +131,7 @@ export function SelectionMenu({
   onGo,
   selectAll = null,
   copyShown = null,
+  batch = null,
 }: {
   count: number
   /** The addresses of the selected rows, in the order the list shows them. */
@@ -153,6 +155,8 @@ export function SelectionMenu({
   selectAll?: SelectAll | null
   /** "Copy all shown as a list", while the list shows more than is selected; null otherwise. */
   copyShown?: CopyShown | null
+  /** Move to a space and Don't track, on what is selected (`batch-menu.tsx`); null where no host answers them. */
+  batch?: Batch | null
 }) {
   const [asking, setAsking] = useState(false)
   const openable = urls.filter((url): url is string => Boolean(url))
@@ -199,7 +203,7 @@ export function SelectionMenu({
             <ChevronDown className="size-3" aria-hidden="true" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" side="top" collisionPadding={4} className="max-w-[min(18rem,calc(100vw-0.5rem))]">
+        <DropdownMenuContent align="end" side="top" collisionPadding={4} className="max-h-[80vh] max-w-[min(18rem,calc(100vw-0.5rem))] overflow-y-auto">
           <DropdownMenuItem
             data-item="open"
             disabled={openable.length === 0}
@@ -246,6 +250,12 @@ export function SelectionMenu({
             >
               With stack
             </DropdownMenuCheckboxItem>
+          )}
+          {batch && (
+            <>
+              <DropdownMenuSeparator />
+              <BatchItems batch={batch} />
+            </>
           )}
           <DropdownMenuSeparator />
           {selectAll && (

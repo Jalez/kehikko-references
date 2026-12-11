@@ -473,10 +473,14 @@ export const MANIFEST: Manifest = manifestSchema.parse({
    * `agents:message`: only for `projects.mine` (protocol 2.77.0), asked once at start so the
    * server can remove the record 3.28.0 kept of what it told agents (`forget-told.ts`). This
    * module sends agents nothing: Kehikot itself tells the sessions at an epic about new activity.
+   *
+   * `inbox:person`: only for the batch acts (protocol 2.172.0) — Move to a space and Don't track on many references
+   * at once (`inbox.adoptMany`, `inbox.untrackMany`) and that act's Undo (`inbox.undo`), each on the person's own press
+   * in this page. Nothing here reads the Inbox.
    */
   declares: {
     protocol: `>=${PROTOCOL} <${PROTOCOL + 1}`,
-    uses: ['selection:set', 'filters:set', 'state:keep', 'epics:read', 'steps:read', 'trackers:read', 'trackers:refresh', 'address:open', 'view:navigate', 'agents:message'],
+    uses: ['selection:set', 'filters:set', 'state:keep', 'epics:read', 'steps:read', 'trackers:read', 'trackers:refresh', 'address:open', 'view:navigate', 'agents:message', 'inbox:person'],
     storage: true,
     /*
      * For a host before the `project` mode above (protocol 2.29.0). "All epics" (protocol 2.9.0):

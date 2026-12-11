@@ -116,6 +116,11 @@ export interface Kehikot {
   /** Ask the host to go to an epic (`view.goto { epic }`), on the person's press. Resolves whether it moved. */
   goToEpic: (slug: string) => Promise<boolean>
   /**
+   * A batch Inbox act on the person's press (protocol 2.172.0): `inbox.adoptMany`, `inbox.untrackMany`, or the act's
+   * `inbox.undo`. Asked at once, in the press, so the host sees it fresh. The answer as it came, or why there is none.
+   */
+  inboxAct: (method: 'inbox.adoptMany' | 'inbox.untrackMany' | 'inbox.undo', params: Record<string, unknown>) => Promise<{ ok: true; data: unknown } | { ok: false; why: string }>
+  /**
    * Hand a web address to the canvas (`address.open`, protocol 2.16.0), or
    * `null` when the host does not answer it — an older host, or nothing
    * framing the page — and a link should open the way it always did.
@@ -920,11 +925,22 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
     }
   }, [])
 
+  const inboxAct = useCallback<Kehikot['inboxAct']>(async (method, params) => {
+    const current = live.current()
+    if (!current) return { ok: false, why: 'Nothing is framing this page.' }
+    try {
+      return { ok: true, data: await current.request(method, params) }
+    } catch (error) {
+      return { ok: false, why: error instanceof HostRefused ? error.refusal.error || 'The host would not do it.' : 'This app failed while reading the host’s answer.' }
+    }
+  }, [])
+
   return useMemo(
     () => ({
       sight,
       readEpics,
       goToEpic,
+      inboxAct,
       openAddress,
       where,
       projectPath,
@@ -959,6 +975,7 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
       sight,
       readEpics,
       goToEpic,
+      inboxAct,
       openAddress,
       where,
       projectPath,
