@@ -55,7 +55,12 @@ describe('roleRefs', () => {
     expect(roleRefs(collect([roled('gh#1', undefined)]))).toBeNull()
   })
   test('the asked rows and every row I have a role on', () => {
-    expect(roleRefs(reading())).toEqual({ review: ['gh#1'], mine: ['gh#1', 'gh#2', 'gh#3'] })
+    expect(roleRefs(reading())).toEqual({
+      review: ['gh#1'],
+      mine: ['gh#1', 'gh#2', 'gh#3'],
+      assignee: ['gh#3'],
+      reviewer: ['gh#1', 'gh#2'],
+    })
   })
 })
 

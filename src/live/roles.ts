@@ -38,6 +38,10 @@ export interface RoleRefs {
   review: string[]
   /** Rows where the person has any role at all. */
   mine: string[]
+  /** Rows the person is assigned: the "Show only" group's `I'm assignee`. */
+  assignee: string[]
+  /** Rows the person was asked to review or has reviewed: the "Show only" group's `I'm reviewer`. */
+  reviewer: string[]
 }
 
 /**
@@ -50,5 +54,9 @@ export function roleRefs(rows: readonly Reference[]): RoleRefs | null {
   return {
     review: rows.filter((row) => row.myRoles?.includes('reviewer-asked')).map((row) => row.ref),
     mine: rows.filter((row) => (row.myRoles?.length ?? 0) > 0).map((row) => row.ref),
+    assignee: rows.filter((row) => row.myRoles?.includes('assignee')).map((row) => row.ref),
+    reviewer: rows
+      .filter((row) => row.myRoles?.some((role) => role === 'reviewer-asked' || role === 'reviewer-done'))
+      .map((row) => row.ref),
   }
 }

@@ -3,8 +3,11 @@ import { createRoot } from 'react-dom/client'
 import '../src/index.css'
 
 import { collect } from '../src/live/collect.ts'
+import { roleRefs } from '../src/live/roles.ts'
+import { KEHIKKO, REVIEWER, sift, siftingOf } from '../src/live/sift.ts'
+import { Heading } from '../src/view/heading.tsx'
 import { ReferenceList } from '../src/view/reference-list.tsx'
-import { row } from '../test/fixtures.ts'
+import { row as base } from '../test/fixtures.ts'
 
 /*
  * The page `shoot.mjs` photographs: the real `ReferenceList`, as wide as the window (which is how a container holds
@@ -13,6 +16,8 @@ import { row } from '../test/fixtures.ts'
  * people write them, labels, assignees, reviewers, a relation and somebody else's fresh activity. No host, no server,
  * no network. Query:
  *   ?theme=dark   the `dark` class on <html>, as the protocol's `applyTheme` sets it from the host.
+ *   ?case=narrowed  the list narrowed by "Show only" to "I'm reviewer" and "Updated in 6 h" (Jalez/kehikko#783),
+ *                   with the heading that says so under it. The roles and times ride on the same rows, held at `NOW`.
  */
 
 const params = new URLSearchParams(location.search)
@@ -21,8 +26,21 @@ document.documentElement.classList.toggle('dark', dark)
 document.documentElement.classList.toggle('light', !dark)
 
 const pr = { kind: 'change', author: 'ada' }
+const narrowed = params.get('case') === 'narrowed'
 
-const rows = collect([
+/* What the host's reading says about the person and when each row last moved, for the narrowed case only. */
+const NOW = Date.parse('2026-12-09T12:00:00Z')
+const ago = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString()
+const MINE: Record<string, Record<string, unknown>> = {
+  'gh#1401': { myRoles: ['reviewer-done'], updatedAt: ago(2) },
+  'gh#1408': { myRoles: ['reviewer-asked'], updatedAt: ago(3) },
+  'gh#1412': { myRoles: ['reviewer-asked'], updatedAt: ago(30) },
+  'gh#1392': { myRoles: ['assignee'], updatedAt: ago(1) },
+  'gh#87': { myRoles: [], updatedAt: ago(0.5) },
+}
+const row = (ref: string, more: Record<string, unknown>) => base(ref, narrowed ? { ...more, ...MINE[ref] } : more)
+
+const all = collect([
   row('gh#1392', {
     title: 'Move every page of a community into the one tree table, with the permissions it derives from its parent',
     labels: ['area::pages', 'importance::P1'],
@@ -50,11 +68,16 @@ const rows = collect([
   row('gh#1311', { state: 'closed', title: 'Rename "space" to "area" in the sidebar' }),
   row('gh#87', { title: 'Short one' }),
 ])
+const sifting = siftingOf({ [KEHIKKO]: [REVIEWER, 'updated-6h'] }, { roles: roleRefs(all), now: NOW })
+const rows = narrowed ? sift(all, sifting) : all
 
 function Fixture() {
   return (
     <main className="min-h-screen bg-background text-foreground">
       <ReferenceList rows={rows} landedOn={null} selection={['gh#1401']} onPick={() => {}} onToggle={() => {}} fresh={new Set(['gh#1408'])} />
+      {narrowed && (
+        <Heading project="/projects/pages" showing={rows.length} total={all.length} also={sifting.only} at={ago(0.2)} now={NOW} />
+      )}
     </main>
   )
 }

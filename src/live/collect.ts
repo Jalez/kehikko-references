@@ -3,6 +3,7 @@ import { trackerRowSchema, type TrackerRow } from 'kehikot-module-protocol'
 import { reviewerStanding, type ActivitySignals } from './activity.ts'
 import { assignedFaces, faceOf, reviewerFaces } from './faces.ts'
 import { stackPlaces, type StackPlace } from './markers.ts'
+import { latest } from './only.ts'
 import type { Pipeline } from './pipeline.ts'
 import type { ClosingIn, Reference } from './reference.ts'
 import { tiesOf, type Ties } from './ties.ts'
@@ -97,6 +98,12 @@ function closingIn(row: TrackerRow, standing: ReadonlyMap<string, { state: strin
   return out.size ? { closingIn: [...out.values()] } : {}
 }
 
+/** When anything last happened on a row, as `activeAt`; nothing when the reading says no time. */
+function activity(row: TrackerRow): { activeAt?: string } {
+  const at = latest(row.updatedAt, row.lastActivity?.at, row.lastPushAt, row.mergedAt, row.closedAt)
+  return at ? { activeAt: at } : {}
+}
+
 /** One row of the reading, as this app draws one. */
 function fromRow(
   row: TrackerRow,
@@ -158,6 +165,7 @@ function fromRow(
     /* The actor's display name rides along, so the sentence says "Mona Lisa commented". */
     ...(row.lastActivity ? { lastActivity: withName(row, row.lastActivity) } : {}),
     ...(row.lastPushAt ? { lastPushAt: row.lastPushAt } : {}),
+    ...activity(row),
     ...(row.createdAt ? { createdAt: row.createdAt } : {}),
     ...(row.discussions ? { discussions: row.discussions } : {}),
     ...(stack ? { stack } : {}),

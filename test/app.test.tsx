@@ -903,7 +903,13 @@ describe('the filters the header holds', () => {
     /* The scope first, on the epic by default — not read yet, so it says so
        rather than counting zero. */
     expect(groups[0]?.options.map((option) => option.label)).toEqual(['This epic (not read)', 'Everything 8'])
-    expect(groups[1]?.options.map((option) => option.label)).toEqual(['Everything 8', 'Picked here 0'])
+    expect(groups[1]?.options.map((option) => option.label)).toEqual([
+      'Picked here 0',
+      'Updated in 30 min 0',
+      'Updated in 1 h 0',
+      'Updated in 6 h 0',
+      'Updated today 0',
+    ])
     /* Eight issues, two of them closed, as the shared facets. The number is in
        the words because the protocol has no count field. And nothing nobody
        can press: no change facet, because there are no changes. */
@@ -969,7 +975,7 @@ describe('the filters the header holds', () => {
  * puts rows back must leave the other groups where the reader set them.
  */
 describe('narrowed to what the kehikko has picked', () => {
-  const ON = { kehikko: 'picked' }
+  const ON = { kehikko: ['picked'] }
   const listed = async (selection: string[], filters: Choice = {}) => {
     const host = stubHost(stubDoor({ [PROJECT]: answered(8) }))
     render(<App />)
@@ -1029,11 +1035,18 @@ describe('narrowed to what the kehikko has picked', () => {
   test('the offer is re-sent as the pick changes, because its count is of rows the pick reaches', async () => {
     const host = await listed([])
     const first = host.offered() as { id: string; options: { label: string }[] }[]
-    expect(first[1]?.options[1]?.label).toBe('Picked here 0')
+    expect(first[1]?.options[0]?.label).toBe('Picked here 0')
     act(() => host.context(PROJECT, ['gh#1', 'gh#2', 'gh#31337']))
     await settle()
     const next = host.offered() as { id: string; options: { label: string }[] }[]
-    expect(next[1]?.options[1]?.label).toBe('Picked here 2')
+    expect(next[1]?.options[0]?.label).toBe('Picked here 2')
+  })
+
+  test('turning the pick off leaves the role and time switches beside it on', async () => {
+    const host = await listed([], { kehikko: ['picked', 'reviewer', 'updated-6h'], hide: ['issue:open'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Show everything' }))
+    await settle()
+    expect(host.calls('filters.set')).toEqual([{ filters: { hide: ['issue:open'], kehikko: ['reviewer', 'updated-6h'] } }])
   })
 })
 

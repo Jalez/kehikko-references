@@ -619,9 +619,9 @@ Issues · Changes`, `Any · Open · Merged · Closed`, and a query input — wit
 whole essay about fitting them into 220 pixels and a `ResizeObserver` collapsing
 them behind one labelled trigger below 21rem. Every one is a `kehikot.filters`
 group now, drawn in the container's own header beside every other module's:
-**Scope** (above); **Kehikko**, which narrows to what is picked on the canvas
-while it is on (`Picked here`); **hide**; and the query — four, which is
-`LIMITS.FILTER_GROUPS`.
+**Scope** (above); **Show only**, a set of switches — what is picked on the
+canvas (`Picked here`), my role and how recently it moved (see *Show only*
+below); **hide**; and the query — four, which is `LIMITS.FILTER_GROUPS`.
 
 **`hide` is the shared ref facets**, one `toggles` group from
 `kehikot-module-protocol/facets` where there used to be two single choices for
@@ -655,8 +655,8 @@ Every clause of that is true of the header STRIP and none of it is true of the
 control, which is a twenty-four-pixel button that opens a MENU — a floating layer
 with its own width and its own focus scope. The refusal was right about the strip
 and wrong about the feature. The label doubles as the input's placeholder and its
-accessible name, so it says what this search looks at: `Filter by number, title,
-label or person`.
+accessible name, so it says what this search looks at: `Number, title, label,
+person or updated:2h`.
 
 Two behaviours had to keep working across the move, and both did, because the
 protocol also grew `filters.set` — a module asking for a WHOLE choice, where
@@ -690,6 +690,44 @@ What went with the bar is the `ResizeObserver` and the two forms it chose
 between. Nothing measures itself any more, and the CSS-only version's hazard —
 two buttons called `Closed`, one of them unpressable, both reachable by the
 browser's own find — is not a thing this module can have.
+
+### Show only: what moved lately, among what is mine
+
+"What moved since I last looked, among the ones that are mine to act on?"
+(Jalez/kehikko#783). The `kehikko` group, which was a two-option choice for the
+canvas pick, is a `toggles` group called **Show only** (`src/live/only.ts`):
+
+- `Picked here` — what is picked on the kehikko, as before.
+- `I’m assignee`, `I’m reviewer` — the host's `myRoles`; reviewer is asked or
+  done, because somebody who reviewed still has new commits to look at. Both on
+  is either role. Offered only while the reading says who you are.
+- `Updated in 30 min`, `1 h`, `6 h`, `today` — the row's latest activity:
+  the newest of `updatedAt` (which a tracker moves on a comment, a label, an
+  edit or a state change), the host's `lastActivity`, the last push, the merge
+  or the close. Two spans on is the wider one. A row the reading gives no time
+  for is never counted as recent. A **custom span** is typed into the query:
+  `updated:90m`, `updated:2h`, `updated:3d`, `updated:1w`, `updated:today`
+  (`<` after the colon is read too); it is not a word to match, and narrows on
+  top of the switches.
+
+The kinds combine with each other and with every other group: Scope on "This
+epic", `I’m reviewer` and `Updated in 6 h` is the epic's changes I review that
+moved in the last six hours. The heading and the footer say the switches after
+the scope — `2 of 40 shown · this epic · reviewer · updated in 6 h` — and the
+host keeps the choice per container, so it survives a reload like every other
+filter here.
+
+Why one group and not two: `LIMITS.FILTER_GROUPS` is four and all four were
+spent, and raising it would make every released host refuse this module's
+offer. A role in Scope could not combine with "This epic", and `hide` is the
+protocol's facets. The pick was a switch spelled as a choice; as a set of
+switches it has room for the rest. Its id stayed `kehikko`; a pick stored
+before is a string the host now reads as nothing on, so it is pressed once
+more.
+
+Nothing new is asked of a tracker and nothing ticks: "now" is taken when the
+choice or the reading changes, so a row leaving a 30-minute window goes at the
+next reading, and the counts in the labels are as of then.
 
 ### The order is the View menu's "Sort by"
 
