@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Copy, ExternalLink, Layers, ListChecks, X } from 'lucide-react'
+import { Check, CheckCheck, ChevronDown, Copy, ExternalLink, Layers, List, ListChecks, X } from 'lucide-react'
 import { useState } from 'react'
 
 import {
@@ -34,6 +34,42 @@ import { copiedSaid, type Copied } from '@/live/copy.ts'
  * focus goes back to the trigger.
  */
 
+/** "Select all shown", as the menu, the bar's button and the footer offer it. */
+export interface SelectAll {
+  /** How many rows the list shows. */
+  shown: number
+  /** Why it cannot be pressed (more than a selection may hold), or null. */
+  refused: string | null
+  onSelect: () => void
+}
+
+/** The words of "Select all shown". */
+export function selectAllSaid(shown: number): string {
+  return shown === 1 ? 'Select the one shown' : `Select all ${shown} shown`
+}
+
+/**
+ * The bar's own "Select all", while nothing is selected (with something selected it is in the menu).
+ * Below 24rem only its icon is drawn; its name says the whole thing at every width.
+ */
+export function SelectAllButton({ selectAll }: { selectAll: SelectAll }) {
+  const said = selectAllSaid(selectAll.shown)
+  return (
+    <button
+      type="button"
+      data-select-all
+      aria-label={said}
+      title={selectAll.refused ?? said}
+      disabled={selectAll.refused !== null}
+      onClick={selectAll.onSelect}
+      className="ml-2 flex h-5 shrink-0 items-center gap-1 rounded-sm border border-border bg-background px-1.5 text-[11px] leading-none text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+    >
+      <CheckCheck className="size-3" aria-hidden="true" />
+      <span className="hidden @sm:inline">Select all</span>
+    </button>
+  )
+}
+
 /** More pages than this are asked about before they are opened. */
 export const OPEN_MANY = 5
 
@@ -54,6 +90,7 @@ export function SelectionMenu({
   epics = null,
   onOpen,
   onGo,
+  selectAll = null,
 }: {
   count: number
   /** The addresses of the selected rows, in the order the list shows them. */
@@ -73,6 +110,8 @@ export function SelectionMenu({
   onOpen?: () => void
   /** An epic was picked: go there. */
   onGo?: (slug: string) => void
+  /** "Select all shown", while some row the list shows is not selected; null when all are. */
+  selectAll?: SelectAll | null
 }) {
   const [asking, setAsking] = useState(false)
   const openable = urls.filter((url): url is string => Boolean(url))
@@ -119,7 +158,7 @@ export function SelectionMenu({
             <ChevronDown className="size-3" aria-hidden="true" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" side="top" className="max-w-72">
+        <DropdownMenuContent align="end" side="top" collisionPadding={4} className="max-w-[min(18rem,calc(100vw-0.5rem))]">
           <DropdownMenuItem
             data-item="open"
             disabled={openable.length === 0}
@@ -136,6 +175,15 @@ export function SelectionMenu({
             <Copy aria-hidden="true" />
             Copy ids
           </DropdownMenuItem>
+          <DropdownMenuItem
+            data-item="list"
+            disabled={epics?.state === 'reading'}
+            onSelect={() => onCopy('list')}
+            title="Copy the selected references as a Markdown list, a heading per space, each linked with its title"
+          >
+            <List aria-hidden="true" />
+            {epics?.state === 'reading' ? 'Copy as a list (reading the spaces…)' : 'Copy as a list, by space'}
+          </DropdownMenuItem>
           {stacked && onStack && (
             <DropdownMenuCheckboxItem
               data-item="stack"
@@ -148,6 +196,17 @@ export function SelectionMenu({
             </DropdownMenuCheckboxItem>
           )}
           <DropdownMenuSeparator />
+          {selectAll && (
+            <DropdownMenuItem
+              data-item="select-all"
+              disabled={selectAll.refused !== null}
+              title={selectAll.refused ?? undefined}
+              onSelect={selectAll.onSelect}
+            >
+              <CheckCheck aria-hidden="true" />
+              {selectAllSaid(selectAll.shown)}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem data-item="clear" onSelect={onClear}>
             <X aria-hidden="true" />
             Clear selection

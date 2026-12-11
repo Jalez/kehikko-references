@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 
-import { copyPayload, idsOfAll, payloadOfAll, type Copied, type Copyable, type CopyOptions } from '@/live/copy.ts'
+import type { EpicsReading } from '@/live/epics.ts'
+import { copyPayload, idsOfAll, payloadOfAll, type Copied, type CopyOptions } from '@/live/copy.ts'
+import { listBySpace, type Listed } from '@/live/list-copy.ts'
 import { stacksOf } from '@/live/stack.ts'
 
 /**
@@ -27,11 +29,12 @@ export const useStackChoice = () => useContext(StackChoice)
 export const ReadingUrls = createContext<ReadonlyMap<string, string>>(new Map())
 export const useReadingUrls = () => useContext(ReadingUrls)
 
-/** The two things a copy of several rows can be. */
-export type CopyKind = 'linked' | 'ids'
+/** The three things a copy of several rows can be: linked lines, ids, or a list under a heading per space. */
+export type CopyKind = 'linked' | 'ids' | 'list'
 
 /** What to put on the clipboard for `kind`. */
-export function payloadFor(kind: CopyKind, rows: Copyable[], options: CopyOptions = {}) {
+export function payloadFor(kind: CopyKind, rows: Listed[], options: CopyOptions = {}) {
+  if (kind === 'list') return listBySpace(rows, options.spaces ?? null)
   return kind === 'ids' ? idsOfAll(rows, options) : payloadOfAll(rows, options)
 }
 
@@ -65,8 +68,8 @@ export function takesCopyKey(event: CopyKey, list: Element | null, textSelected:
 }
 
 /** What a copy of `rows` as `kind` takes: how many, how many stacks came along, and the text. */
-export function copiedOf(kind: CopyKind, rows: Copyable[], options: CopyOptions = {}): Copied {
-  return { count: rows.length, stacks: options.stack || options.whole ? stacksOf(rows).length : 0, plain: payloadFor(kind, rows, options).plain }
+export function copiedOf(kind: CopyKind, rows: Listed[], options: CopyOptions = {}): Copied {
+  return { count: rows.length, stacks: kind !== 'list' && (options.stack || options.whole) ? stacksOf(rows).length : 0, plain: payloadFor(kind, rows, options).plain }
 }
 
 /**
@@ -74,7 +77,7 @@ export function copiedOf(kind: CopyKind, rows: Copyable[], options: CopyOptions 
  * how many stacks came along, and the text — for a few seconds after, or null.
  * One place, so the bar, the footer and Cmd+C say the same.
  */
-export function useCopyMany(rows: Copyable[], stack = false, urls?: ReadonlyMap<string, string>) {
+export function useCopyMany(rows: Listed[], stack = false, urls?: ReadonlyMap<string, string>, spaces: EpicsReading | null = null) {
   const [copied, setCopied] = useState<Copied | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), [])
@@ -87,22 +90,22 @@ export function useCopyMany(rows: Copyable[], stack = false, urls?: ReadonlyMap<
   const copy = useCallback(
     (kind: CopyKind) => {
       if (rows.length === 0) return Promise.resolve(false)
-      const what = copiedOf(kind, rows, { stack, urls })
-      return copyPayload(payloadFor(kind, rows, { stack, urls })).then((ok) => {
+      const what = copiedOf(kind, rows, { stack, urls, spaces })
+      return copyPayload(payloadFor(kind, rows, { stack, urls, spaces })).then((ok) => {
         if (!ok) return false
         say(what)
         return true
       })
     },
-    [rows, say, stack, urls],
+    [rows, say, stack, urls, spaces],
   )
   /* The host wrote the clipboard itself, in the person's click (protocol 2.40.0): say it was copied, as a copy here would. */
   const noteCopied = useCallback(
     (kind: CopyKind = 'linked') => {
       if (rows.length === 0) return
-      say(copiedOf(kind, rows, { stack, urls }))
+      say(copiedOf(kind, rows, { stack, urls, spaces }))
     },
-    [rows, say, stack, urls],
+    [rows, say, stack, urls, spaces],
   )
   return { copied, copy, noteCopied }
 }

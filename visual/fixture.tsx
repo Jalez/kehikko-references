@@ -6,6 +6,7 @@ import { collect } from '../src/live/collect.ts'
 import { roleRefs } from '../src/live/roles.ts'
 import { KEHIKKO, REVIEWER, sift, siftingOf } from '../src/live/sift.ts'
 import { Heading } from '../src/view/heading.tsx'
+import { SelectAllButton, SelectionMenu } from '../src/view/selection-menu.tsx'
 import { ReferenceList } from '../src/view/reference-list.tsx'
 import { row as base } from '../test/fixtures.ts'
 
@@ -18,6 +19,9 @@ import { row as base } from '../test/fixtures.ts'
  *   ?theme=dark   the `dark` class on <html>, as the protocol's `applyTheme` sets it from the host.
  *   ?case=narrowed  the list narrowed by "Show only" to "I'm reviewer" and "Updated in 6 h" (Jalez/kehikko#783),
  *                   with the heading that says so under it. The roles and times ride on the same rows, held at `NOW`.
+ *   ?case=select-all     the same list with nothing selected: the heading's "Select all" (Jalez/kehikko#792).
+ *   ?case=selected-menu  the same list with both rows selected and the selection menu in the heading, which
+ *                        `shoot.mjs` opens to photograph "Copy as a list, by space".
  */
 
 const params = new URLSearchParams(location.search)
@@ -26,7 +30,8 @@ document.documentElement.classList.toggle('dark', dark)
 document.documentElement.classList.toggle('light', !dark)
 
 const pr = { kind: 'change', author: 'ada' }
-const narrowed = params.get('case') === 'narrowed'
+const shot = params.get('case')
+const narrowed = shot === 'narrowed' || shot === 'select-all' || shot === 'selected-menu'
 
 /* What the host's reading says about the person and when each row last moved, for the narrowed case only. */
 const NOW = Date.parse('2026-12-09T12:00:00Z')
@@ -71,12 +76,35 @@ const all = collect([
 const sifting = siftingOf({ [KEHIKKO]: [REVIEWER, 'updated-6h'] }, { roles: roleRefs(all), now: NOW })
 const rows = narrowed ? sift(all, sifting) : all
 
+const selection = shot === 'select-all' ? [] : shot === 'selected-menu' ? rows.map((one) => one.ref) : ['gh#1401']
+
 function Fixture() {
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <ReferenceList rows={rows} landedOn={null} selection={['gh#1401']} onPick={() => {}} onToggle={() => {}} fresh={new Set(['gh#1408'])} />
+      <ReferenceList rows={rows} landedOn={null} selection={selection} onPick={() => {}} onToggle={() => {}} fresh={new Set(['gh#1408'])} />
       {narrowed && (
-        <Heading project="/projects/pages" showing={rows.length} total={all.length} also={sifting.only} at={ago(0.2)} now={NOW} />
+        <Heading
+          project="/projects/pages"
+          showing={rows.length}
+          total={all.length}
+          also={sifting.only}
+          at={ago(0.2)}
+          now={NOW}
+          action={
+            shot === 'select-all' ? (
+              <SelectAllButton selectAll={{ shown: rows.length, refused: null, onSelect: () => {} }} />
+            ) : shot === 'selected-menu' ? (
+              <SelectionMenu
+                count={selection.length}
+                urls={rows.map((one) => one.url)}
+                copied={null}
+                onCopy={() => {}}
+                onClear={() => {}}
+                epics={{ state: 'read', links: [{ slug: 'pages', title: 'Pages in one tree', count: 2, of: 2, parts: [], open: true }] }}
+              />
+            ) : null
+          }
+        />
       )}
     </main>
   )

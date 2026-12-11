@@ -139,6 +139,16 @@
         "actsOn": "trouble",
         "optional": true,
         "tooltip": "Dismiss this until a source fails differently."
+      },
+      {
+        "kind": "run",
+        "id": "select-all",
+        "label": "Select all",
+        "icon": "check",
+        "align": "end",
+        "optional": true,
+        "tooltip": "Select all 37 references shown.",
+        "disabled": "At most 32 references can be selected at once, and this would be 37. Narrow the list first."
       }
     ],
     "state": true
@@ -197,6 +207,16 @@
         "optional": true
       },
       {
+        "kind": "run",
+        "id": "select-all",
+        "label": "Select all",
+        "icon": "check",
+        "align": "end",
+        "optional": true,
+        "tooltip": "Select all 412 references shown.",
+        "disabled": "At most 32 references can be selected at once, and this would be 412. Narrow the list first."
+      },
+      {
         "kind": "text",
         "id": "selected",
         "text": "1 selected",
@@ -233,6 +253,17 @@
         "tooltip": "Copy the ids of the selected references, nothing else.",
         "copy": {
           "plain": "#12"
+        }
+      },
+      {
+        "kind": "run",
+        "id": "copy-list",
+        "label": "Copy list",
+        "align": "end",
+        "optional": true,
+        "tooltip": "Copy the selected references as a Markdown list, a heading per space, each linked with its title.",
+        "copy": {
+          "plain": "### Another epic\n\n- [#12](https://github.com/o/r/issues/12) Migrate the store"
         }
       },
       {

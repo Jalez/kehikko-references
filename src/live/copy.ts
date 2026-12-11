@@ -33,6 +33,7 @@
  *   for the places that drop styles (Slack, mail), `&nbsp;`.
  */
 
+import type { EpicsReading } from './epics.ts'
 import type { StackPlace } from './markers.ts'
 import { stackHeading, stackLines, stacksOf, stackTree } from './stack.ts'
 
@@ -54,11 +55,11 @@ export function escapeHtml(text: string): string {
 }
 
 /** Markdown link text and the title keep their characters; only `[`, `]` and `\` in the ref could break the link. */
-function markdownRef(ref: string): string {
+export function markdownRef(ref: string): string {
   return ref.replace(/([\\[\]])/g, '\\$1')
 }
 
-function destination(url: string): string {
+export function destination(url: string): string {
   return url.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20')
 }
 
@@ -87,6 +88,8 @@ export interface CopyOptions {
    * not copied is linked from here. One the reading has no URL for stays plain.
    */
   urls?: ReadonlyMap<string, string>
+  /** The project's spaces, for a copy as a list by space (`list-copy.ts`); null or absent: no headings. */
+  spaces?: EpicsReading | null
 }
 
 /** The ref → URL lookup a copy links its stack members from: every row of the reading that has one. */

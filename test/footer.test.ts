@@ -37,7 +37,7 @@ describe('footerItems', () => {
   test('a selection: the count of it, then open, copy, copy ids and clear at the end', () => {
     const items = footerItems(facts, { count: 3, openable: 3, copied: null, epics: null })
     parses(items)
-    expect(items.slice(1).map((item) => item.id)).toEqual(['selected', 'open', 'copy', 'copy-ids', 'clear'])
+    expect(items.slice(1).map((item) => item.id)).toEqual(['selected', 'open', 'copy', 'copy-ids', 'copy-list', 'clear'])
     expect(items.slice(1).every((item) => item.align === 'end')).toBe(true)
     expect(items.find((item) => item.id === 'selected')).toMatchObject({ text: '3 selected' })
     expect(items.find((item) => item.id === 'open')).toMatchObject({ kind: 'run', icon: 'external', disabled: OPEN_ONE })

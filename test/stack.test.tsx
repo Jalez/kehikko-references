@@ -323,7 +323,7 @@ describe('a copy takes the stack along', () => {
     expect((selected as { tooltip: string }).tooltip.length).toBeLessThanOrEqual(240)
     /* The footer's press says which copy the host carried. */
     const kinds: string[] = []
-    const acts = { copied: (kind: 'linked' | 'ids') => void kinds.push(kind), clear: () => {}, setStack: () => {}, goToEpic: async () => true }
+    const acts = { copied: (kind: string) => void kinds.push(kind), clear: () => {}, setStack: () => {}, goToEpic: async () => true }
     await footerPressed('copy', undefined, acts, 'copy')
     await footerPressed('copy-ids', undefined, acts, 'copy')
     expect(kinds).toEqual(['linked', 'ids'])
