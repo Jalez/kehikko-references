@@ -33,7 +33,7 @@ export function BatchItems({ batch }: { batch: Batch }) {
         {batch.spaces?.length === 0 && <span className="block font-normal">This project has no spaces to move them to.</span>}
       </div>
       {batch.spaces?.map((space) => (
-        <DropdownMenuItem key={space.id} data-move-to={space.id} onSelect={() => batch.onMove(space)} className="pl-6">
+        <DropdownMenuItem key={space.id} data-move-to={space.id} title={space.label} onSelect={() => batch.onMove(space)} className="pl-6">
           <span className="truncate">{space.label}</span>
         </DropdownMenuItem>
       ))}
