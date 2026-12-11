@@ -5,7 +5,8 @@
 //   - a row wraps: every row must be one line (36 px and its 1 px border) at the narrow widths, and at full width with
 //     this reading;
 //   - under 24rem a title is on screen, or an identifier or a state is not; from 24rem a title is not drawn;
-//   - under 24rem focusing a row does not show its whole title in a tooltip.
+//   - under 24rem focusing a row does not show its whole title in a tooltip;
+//   - narrowed to "I'm reviewer" and "Updated in 6 h", it draws any row but the two that are.
 //
 //   node visual/shoot.mjs        (after `bunx vite build --config visual/vite.config.ts`; see .github/workflows/visual.yml)
 //
@@ -42,6 +43,8 @@ const TITLE_FROM = 384
 const ONE_LINE = 37
 const CASES = [
   { name: 'list', narrowOnly: false },
+  /* "Show only": I'm reviewer, updated in 6 h (Jalez/kehikko#783), with the heading that says so. */
+  { name: 'narrowed', narrowOnly: false, query: '&case=narrowed', expect: ['gh#1401', 'gh#1408'] },
   { name: 'tooltip', narrowOnly: true, focus: 'li[data-ref] button:not([role="checkbox"])' },
 ]
 
@@ -97,7 +100,7 @@ try {
         const tab = await context.newPage()
         const errors = []
         tab.on('pageerror', (error) => errors.push(String(error)))
-        await tab.goto(`${page}?theme=${theme}`)
+        await tab.goto(`${page}?theme=${theme}${shot.query ?? ''}`)
         await tab.waitForSelector('li[data-ref]')
         const where = `${shot.name} at ${width}px ${theme}`
         if (shot.focus) {
@@ -117,7 +120,11 @@ try {
         if (seen.scroll > seen.client || seen.said.length) {
           wrong.push(`${where}: scrollWidth ${seen.scroll} > clientWidth ${seen.client}\n  ${seen.said.join('\n  ')}`)
         }
-        for (const one of await rows(tab)) {
+        const drawn = await rows(tab)
+        if (shot.expect && drawn.map((one) => one.ref).sort().join(' ') !== [...shot.expect].sort().join(' ')) {
+          wrong.push(`${where}: drew ${drawn.map((one) => one.ref).join(', ')}, not ${shot.expect.join(', ')}`)
+        }
+        for (const one of drawn) {
           if (one.height > ONE_LINE + 0.5) wrong.push(`${where}: ${one.ref} wraps, ${one.height}px tall`)
           if (one.id < 8) wrong.push(`${where}: ${one.ref}'s identifier is not drawn (${one.id}px)`)
           if (one.state < 8 || !one.stateLabel) wrong.push(`${where}: ${one.ref}'s state is not drawn or not named`)

@@ -108,6 +108,7 @@ export function Heading({
   showing,
   total,
   scope = null,
+  also = [],
   at,
   unread = [],
   fresh = 0,
@@ -121,6 +122,8 @@ export function Heading({
   total: number
   /** What the scope is narrowing to, or `null` when it is not narrowing. */
   scope?: 'epic' | 'containers' | 'review' | 'mine' | 'failing' | null
+  /** What the "Show only" role and time switches say (`reviewer`, `updated in 6 h`), said after the scope. */
+  also?: readonly string[]
   /** When the shared reading last changed, as the reading says. `undefined` draws no age at all. */
   at?: string | null
   /** The refs the reading names and holds no row for, and why. */
@@ -134,7 +137,7 @@ export function Heading({
   /** Drawn before `action`: where the one-up view is (`3 / 12`), and what the item menu just copied. */
   readout?: ReactNode
 }) {
-  const { count, brief, within, news, age, gaps, title } = headingSaid({ project, showing, total, scope, at, unread, fresh, now })
+  const { count, brief, within, news, age, gaps, title } = headingSaid({ project, showing, total, scope, also, at, unread, fresh, now })
 
   return (
     <div
@@ -171,6 +174,8 @@ export interface HeadingFacts {
   showing: number
   total: number
   scope?: 'epic' | 'containers' | 'review' | 'mine' | 'failing' | null
+  /** What the "Show only" role and time switches say, after the scope. */
+  also?: readonly string[]
   at?: string | null
   unread?: readonly TrackerMissing[]
   /** How many shown rows have new activity by somebody else (`live/activity.ts`). */
@@ -183,10 +188,10 @@ export interface HeadingFacts {
  * bar (`Heading`) and the footer it declares to a host that draws one
  * (`footerItems` in `live/footer.ts`). Each is `null` when it is not said.
  */
-export function headingSaid({ project, showing, total, scope = null, at, unread = [], fresh = 0, now }: HeadingFacts) {
+export function headingSaid({ project, showing, total, scope = null, also = [], at, unread = [], fresh = 0, now }: HeadingFacts) {
   const count = showing === total ? `${total} references` : `${showing} of ${total} shown`
   const brief = showing === total ? `${total}` : `${showing}/${total}`
-  const within =
+  const scoped =
     scope === 'epic'
       ? 'this epic'
       : scope === 'containers'
@@ -198,6 +203,7 @@ export function headingSaid({ project, showing, total, scope = null, at, unread 
             : scope === 'failing'
               ? 'pipeline failing'
               : null
+  const within = [scoped, ...also].filter(Boolean).join(' · ') || null
   const news = fresh > 0 ? `${fresh} with new activity` : null
   const age = at === undefined ? null : ageOf(at, now)
   const gaps = unread.length ? `${unread.length} unread` : null

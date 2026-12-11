@@ -234,7 +234,8 @@ describe('what is offered to the host, which is all of the narrowing now', () =>
     expect(search.kind).toBe('text')
     expect(search.options).toEqual([])
     expect(search.fallback).toBeUndefined()
-    expect(search.label).toContain('number')
+    expect(search.label).toContain('Number')
+    expect(search.label).toContain('updated:2h')
     expect(search.label).toContain('person')
     expect(search.label.length).toBeLessThanOrEqual(LIMITS.FILTER_LABEL)
   })
@@ -268,6 +269,9 @@ describe('reading back what the host chose', () => {
       marks: [],
       parts: [],
       held: ['gh#41'],
+      mine: null,
+      since: null,
+      only: [],
     })
   })
 
@@ -442,17 +446,15 @@ describe('narrowed to what the kehikko has picked', () => {
 
   test('is offered second, with the count of rows the pick reaches, and both options whatever the count', () => {
     const none = offer(rows, true, { selection: [] })!.find((group) => group.id === KEHIKKO)!
-    expect(none.label).toBe('Kehikko')
-    expect(none.fallback).toBe('all')
+    expect(none.label).toBe('Show only')
+    expect(none.kind).toBe('toggles')
+    expect(none.fallback).toBeUndefined()
     /* `Picked here 0` is offered on purpose. Dropping it would make the host
-       fall the stored choice back to `Everything` the moment the selection
-       emptied — a filter that switches itself off, and stays off. */
-    expect(none.options).toEqual([
-      { id: 'all', label: 'Everything 4' },
-      { id: PICKED, label: 'Picked here 0' },
-    ])
+       drop the stored switch the moment the selection emptied — a filter that
+       switches itself off, and stays off. */
+    expect(none.options[0]).toEqual({ id: PICKED, label: 'Picked here 0' })
     const some = offer(rows, true, { selection: ['gh#41', 'gh#31337'] })!.find((group) => group.id === KEHIKKO)!
-    expect(some.options[1]?.label).toBe('Picked here 1')
+    expect(some.options[0]?.label).toBe('Picked here 1')
     expect(filterGroupSchema.safeParse(some).success).toBe(true)
   })
 

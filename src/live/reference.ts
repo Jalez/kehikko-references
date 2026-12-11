@@ -139,6 +139,12 @@ export interface Reference {
   lastActivity?: ActivitySignals
   /** On a change: when its head was last pushed (protocol 2.7.0). A review older than this is of an older head. */
   lastPushAt?: string
+  /**
+   * When anything last happened on it — the latest of `updatedAt`, the last activity, the last push, the
+   * merge or the close — as the tracker wrote it. Absent when the reading says no time. What "Updated
+   * within" narrows by (`only.ts`).
+   */
+  activeAt?: string
   /** When it was opened, as the tracker wrote it: tells an opening from a reopening. */
   createdAt?: string
   /** On a change: its resolvable review threads, resolved and not (protocol 2.7.0). */
