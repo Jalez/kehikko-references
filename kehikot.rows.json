@@ -55,6 +55,32 @@
         "copy": {
           "plain": "### Harbour\n\n- [!12](https://gitlab.com/g/p/-/merge_requests/12) Migrate the store"
         }
+      },
+      {
+        "kind": "go",
+        "id": "move-to",
+        "label": "Move to",
+        "options": [
+          {
+            "id": "harbour",
+            "label": "Harbour"
+          },
+          {
+            "id": "harbour/docks",
+            "label": "Harbour › Docks"
+          }
+        ],
+        "align": "end",
+        "optional": true,
+        "tooltip": "Move all 412 shown to a space, in one act with one Undo."
+      },
+      {
+        "kind": "run",
+        "id": "untrack",
+        "label": "Don’t track",
+        "align": "end",
+        "optional": true,
+        "tooltip": "Kehikot tells nothing more about all 412 shown in this project. One act, with one Undo."
       }
     ],
     "state": true

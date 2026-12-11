@@ -761,7 +761,7 @@ describe('the order lives in the View menu, not on a row of its own', () => {
   test('draws no sort buttons and no heading row of columns', async () => {
     await open()
     /* The one button there is "Select all" (#792), which orders nothing. */
-    expect(document.querySelectorAll('[data-heading] button:not([role="checkbox"]):not([data-select-all]):not([data-copy-shown])')).toHaveLength(0)
+    expect(document.querySelectorAll('[data-heading] button:not([role="checkbox"]):not([data-select-all]):not([data-copy-shown]):not([data-shown-menu])')).toHaveLength(0)
   })
 
   test('a press re-sorts the list, is answered, and the header declares the new value', async () => {
@@ -1964,6 +1964,7 @@ describe('copying the selected references', () => {
       'Copy ids',
       'Copy as a list (reading the spaces…)',
       'Copy all 5 shown as a list',
+      'Don’t track 1 selected',
       'Select all 5 shown',
       'Clear selection',
     ])
@@ -2555,5 +2556,71 @@ describe('copy everything shown as a list, past what a selection holds', () => {
     expect(lines.filter((line) => line.startsWith('- ['))).toHaveLength(40)
     expect(lines).toContain('### Not in any space')
     expect(host.calls('selection.set')).toEqual([])
+  })
+})
+
+/**
+ * Move to a space and Don't track on many at once (#792; protocol 2.172.0): the whole shown list when nothing is
+ * selected (past the selection's 32), the selection when something is; one act, its note, and its Undo.
+ */
+describe('move or stop tracking many references in one press', () => {
+  const many = Array.from({ length: 40 }, (_, i) => row(`!${i + 1}`, { title: `change ${i + 1}` }))
+  const ACT = { module: 'kehikko.batches', id: 'batch:3' }
+  const mounted = async () => {
+    const door = stubDoor({ [PROJECT]: { ok: true, data: readingOf(many) } })
+    door.also['epics.list'] = () => ({ ok: true, data: { epics: [{ slug: 'auth', title: 'Auth', parts: [{ id: 'login', heading: 'Login', refs: [] }] }] } })
+    door.also['steps.list'] = () => ({ ok: true, data: { steps: [] } })
+    door.also['epic.get'] = () => ({ ok: true, data: {} })
+    door.also['inbox.adoptMany'] = (params) => ({ ok: true, data: { outcome: 'done', changed: (params.refs as string[]).length - 1, act: ACT, said: `Moved ${(params.refs as string[]).length - 1} references to Auth`, left: [{ ref: '!40', why: 'It is in Auth already.' }], why: '' } })
+    door.also['inbox.untrackMany'] = () => ({ ok: true, data: { outcome: 'declined', changed: 0, act: null, said: '', left: [], why: 'The Inbox acts only on your own press in this module.' } })
+    door.also['inbox.undo'] = () => ({ ok: true, data: { outcome: 'done', changed: 39, why: '' } })
+    const host = stubHost(door)
+    render(<App />)
+    act(() => host.greet(PROJECT))
+    await settle()
+    act(() => host.context(PROJECT, [], 'auth', { scope: 'all' }))
+    await settle()
+    return host
+  }
+  const openMenu = async (selector: string) => {
+    const trigger = document.querySelector(selector) as HTMLElement
+    trigger.focus()
+    act(() => {
+      fireEvent.keyDown(trigger, { key: 'Enter' })
+    })
+    await waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull())
+    await settle()
+  }
+
+  test('nothing selected: all 40 shown go to the space in one ask; the note says what it did and left, and Undo takes it back', async () => {
+    const host = await mounted()
+    await openMenu('[data-shown-menu]')
+    expect(document.querySelector('[data-batch-move]')?.textContent).toContain('Move all 40 shown to')
+    await waitFor(() => expect(document.querySelector('[data-move-to="auth/login"]')?.textContent).toBe('Auth › Login'))
+    act(() => (document.querySelector('[data-move-to="auth"]') as HTMLElement).click())
+    await settle()
+    expect(host.calls('inbox.adoptMany')).toEqual([{ refs: many.map((one) => String(one.ref)), epic: 'auth', parts: [] }])
+    expect(host.calls('selection.set')).toEqual([])
+    const note = document.querySelector('[data-batch-note]')!
+    expect(note.textContent).toContain('Moved 39 references to Auth.')
+    expect(note.textContent).toContain('!40 (It is in Auth already)')
+    act(() => (document.querySelector('[data-batch-undo]') as HTMLElement).click())
+    await settle()
+    expect(host.calls('inbox.undo')).toEqual([ACT])
+    expect(document.querySelector('[data-batch-note]')?.textContent).toContain('Undone')
+    expect(document.querySelector('[data-batch-undo]')).toBeNull()
+  })
+
+  test('with a selection the act names the selected rows; a refusal is said in the host’s words, with no Undo', async () => {
+    const host = await mounted()
+    act(() => host.context(PROJECT, ['!2', '!5'], 'auth', { scope: 'all' }))
+    await settle()
+    await openMenu('[data-selection-menu] button')
+    const untrack = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((one) => one.textContent === 'Don’t track 2 selected')!
+    act(() => untrack.click())
+    await settle()
+    expect(host.calls('inbox.untrackMany')).toEqual([{ refs: ['!2', '!5'] }])
+    expect(document.querySelector('[data-batch-note]')?.textContent).toBe('Nothing was done: The Inbox acts only on your own press in this module.×')
+    expect(document.querySelector('[data-batch-undo]')).toBeNull()
   })
 })

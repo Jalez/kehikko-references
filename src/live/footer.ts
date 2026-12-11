@@ -80,6 +80,8 @@ export const FOOTER = {
   copyIds: 'copy-ids',
   copyList: 'copy-list',
   copyShown: 'copy-shown',
+  moveTo: 'move-to',
+  untrack: 'untrack',
   selectAll: 'select-all',
   stack: 'with-stack',
   epics: 'epics',
@@ -113,6 +115,12 @@ export interface FooterNow {
    * and the text the host writes (null while the spaces are read).
    */
   copyShown?: { shown: number; copied: Copied | null; list: RunCopy | null } | null
+  /**
+   * Move to a space and Don't track (protocol 2.172.0), on what is selected or else every row shown: the words for it
+   * and the spaces (null while they are read). The page asks the host on the press; the host's own press on the
+   * footer is what makes it the person's.
+   */
+  batch?: { noun: string; spaces: readonly { id: string; label: string }[] | null } | null
 }
 
 /** Cut to `max` characters, with an ellipsis when cut. */
@@ -174,7 +182,10 @@ export function footerItems(facts: HeadingFacts, selection: FooterSelection | nu
       ...(now.copyShown.list === null ? { disabled: 'Reading the spaces the references are in.' } : list ? { copy: list } : { disabled: COPY_TOO_MUCH_SHOWN }),
     })
   }
-  if (!selection || selection.count < 1) return items
+  if (!selection || selection.count < 1) {
+    pushBatch(items, now.batch, tip)
+    return items
+  }
 
   const epics = selection.epics
   const none = epics?.state === 'read' && epics.links.length === 0
@@ -271,8 +282,29 @@ export function footerItems(facts: HeadingFacts, selection: FooterSelection | nu
       })
     }
   }
+  pushBatch(items, now.batch, tip)
   items.push({ kind: 'run', id: FOOTER.clear, label: 'Clear selection', icon: 'x', align: 'end' })
   return items
+}
+
+/** "Move to" (a jump-like choice of spaces) and "Don't track", on what the batch names. */
+function pushBatch(items: FooterItemInput[], batch: FooterNow['batch'], tip: (text: string) => string): void {
+  if (!batch) return
+  const options = (batch.spaces ?? [])
+    .filter((space) => space.id.length <= LIMITS.HEADER_ID)
+    .slice(0, LIMITS.HEADER_OPTIONS)
+    .map((space) => ({ id: space.id, label: cut(space.label, LIMITS.HEADER_LABEL) }))
+  if (options.length) {
+    items.push({ kind: 'go', id: FOOTER.moveTo, label: 'Move to', options, align: 'end', optional: true, tooltip: tip(`Move ${batch.noun} to a space, in one act with one Undo.`) })
+  }
+  items.push({
+    kind: 'run',
+    id: FOOTER.untrack,
+    label: 'Don’t track',
+    align: 'end',
+    optional: true,
+    tooltip: tip(`Kehikot tells nothing more about ${batch.noun} in this project. One act, with one Undo.`),
+  })
 }
 
 /** What a footer press can do, handed in by the page. */
@@ -283,6 +315,10 @@ export interface FooterActs {
   selectAll?: () => void
   /** The host copied the whole shown list: say so. */
   shownCopied?: () => void
+  /** Move what the batch names to a space, by its option id. */
+  moveTo?: (space: string) => void
+  /** Don't track what the batch names. */
+  untrack?: () => void
   /** "With stack" was turned on or off. */
   setStack: (on: boolean) => void
   clear: () => void
@@ -310,6 +346,11 @@ export async function footerPressed(item: string, value: unknown, acts: FooterAc
     return void acts.copied(item === FOOTER.copyIds ? 'ids' : item === FOOTER.copyList ? 'list' : 'linked')
   }
   if (item === FOOTER.selectAll) return void acts.selectAll?.()
+  if (item === FOOTER.moveTo) {
+    if (typeof value !== 'string') return 'Pick a space to move them to.'
+    return void acts.moveTo?.(value)
+  }
+  if (item === FOOTER.untrack) return void acts.untrack?.()
   if (item === FOOTER.copyShown) {
     if (carried !== 'copy') return COPY_REFUSED
     return void acts.shownCopied?.()

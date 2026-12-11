@@ -253,6 +253,20 @@ on its press and hands the clipboard the list as a promise in that press
 text before the press, so with the footer the host draws the spaces are read
 once per reading while nothing is selected.
 
+**Move to a space, and Don't track, on many at once** (protocol 2.172.0,
+`live/batch.ts`, `view/batch-menu.tsx`). The selection menu has "Move 12 selected
+to" with the project's spaces (each epic, then its parts) and "Don't track 12
+selected"; with nothing selected the bar's "⋯" menu has the same on "all 40
+shown", and the footer the host draws has "Move to" and "Don't track". What an
+act names is the selected rows the list shows, or every row it shows — the list
+this page holds, up to `LIMITS.BATCH_REFS` (500), never the canvas selection,
+so a filter of 200 changes moves in one press. The page asks the host
+(`inbox.adoptMany`, `inbox.untrackMany`, under `inbox:person`); the host does it
+as one act on the person's own press, moving a reference another space has
+adopted, leaving one a space's plan names, and answers what it did, what it
+left and the act. A note above the list says it, with Undo (`inbox.undo` of the
+act) while the host named one; the Inbox has the same item and Undo.
+
 Under those, the menu has an "In epics" section: every epic of the project the
 selected references belong to. A reference belongs to an epic when the epic
 names it, or, for a change, names an issue it closes or is part of (the ties of

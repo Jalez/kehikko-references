@@ -48,6 +48,7 @@ const CASES = [
   { name: 'narrowed', narrowOnly: false, query: '&case=narrowed', expect: ['gh#1401', 'gh#1408'] },
   /* Select all shown, and the selection menu open on "Copy as a list, by space" (Jalez/kehikko#792). */
   { name: 'select-all', narrowOnly: false, query: '&case=select-all', expect: ['gh#1401', 'gh#1408'], shows: '[data-copy-shown]' },
+  { name: 'shown-menu', narrowOnly: false, query: '&case=select-all', expect: ['gh#1401', 'gh#1408'], open: '[data-shown-menu]', shows: '[data-move-to="pages/permissions"]' },
   { name: 'selected-menu', narrowOnly: false, query: '&case=selected-menu', expect: ['gh#1401', 'gh#1408'], open: '[data-selection-menu] button', shows: '[data-item="list"]' },
   { name: 'tooltip', narrowOnly: true, focus: 'li[data-ref] button:not([role="checkbox"])' },
 ]

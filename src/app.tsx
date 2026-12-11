@@ -46,6 +46,8 @@ import { payloadFor, ReadingUrls, StackChoice, takesCopyKey, useCopyMany } from 
 import { Heading } from '@/view/heading.tsx'
 import { CopyShownButton, SelectAllButton, SelectionMenu, type CopyShown, type SelectAll } from '@/view/selection-menu.tsx'
 import { allShown } from '@/live/select-all.ts'
+import { batchNote, batchNoun, batchOf, batchRefs, spaceOptions, type BatchNote } from '@/live/batch.ts'
+import { BatchNoteLine, ShownMenu, type Batch } from '@/view/batch-menu.tsx'
 import { ReferenceList } from '@/view/reference-list.tsx'
 import { SourceTrouble } from '@/view/sources.tsx'
 import { ItemMenu, useItemMenu } from '@/view/item-menu.tsx'
@@ -178,6 +180,7 @@ export function App() {
     openAddress,
     readEpics,
     goToEpic,
+    inboxAct,
     ready,
     loading,
   } = useKehikot(ID, onGoto, ({ item, value, place, carried }) => {
@@ -749,6 +752,39 @@ export function App() {
     () => (all ? { shown: shown.length, refused: all.refused, onSelect: () => select(all.refs) } : null),
     [all, shown.length, select],
   )
+  /* Move to a space and Don't track, on many at once (#792; protocol 2.172.0): the selected rows shown, else every
+     row shown. The host does each as one act with one Undo, on the person's press; the note says what it did. */
+  const [batchSaid, setBatchSaid] = useState<BatchNote | null>(null)
+  const spaceList = useMemo(
+    () => (where !== 'hosted' ? null : epicsRead === null ? null : 'reading' in epicsRead ? spaceOptions(epicsRead.reading) : []),
+    [where, epicsRead],
+  )
+  const runBatch = useCallback(
+    (method: 'inbox.adoptMany' | 'inbox.untrackMany', params: Record<string, unknown>) =>
+      void inboxAct(method, params).then((answer) => setBatchSaid(batchNote(batchOf(answer)))),
+    [inboxAct],
+  )
+  const undoBatch = useCallback(() => {
+    const act = batchSaid?.act
+    if (!act) return
+    void inboxAct('inbox.undo', { module: act.module, id: act.id }).then((answer) => {
+      const done = answer.ok && (answer.data as { outcome?: unknown } | null)?.outcome === 'done'
+      setBatchSaid({
+        said: done ? 'Undone: each reference is back where it was.' : `Not undone: ${(answer.ok ? (answer.data as { why?: string } | null)?.why : answer.why) || 'the host would not.'}`,
+        act: null,
+      })
+    })
+  }, [batchSaid, inboxAct])
+  const batch = useMemo<Batch | null>(() => {
+    if (where !== 'hosted' || shown.length === 0) return null
+    const refs = batchRefs(shown, selected)
+    return {
+      noun: batchNoun(shown.length, selected.length),
+      spaces: spaceList,
+      onMove: (space) => runBatch('inbox.adoptMany', { refs, epic: space.epic, parts: space.parts }),
+      onUntrack: () => runBatch('inbox.untrackMany', { refs }),
+    }
+  }, [where, shown, selected, spaceList, runBatch])
   /* With the footer the host draws there is no menu opening here to read the epics on, so they are
      read when something becomes selected, for its "In epics" jump. */
   const anySelected = selected.length > 0
@@ -772,6 +808,11 @@ export function App() {
         clear: () => select([]),
         selectAll: () => selectAll?.refused === null && selectAll.onSelect(),
         shownCopied: () => noteShownCopied('list'),
+        moveTo: (id) => {
+          const space = batch?.spaces?.find((one) => one.id === id)
+          if (batch && space) batch.onMove(space)
+        },
+        untrack: () => batch?.onUntrack(),
         retry: refresh,
         closeTroubles: () => closeTroubles(troubled),
         goToEpic,
@@ -905,9 +946,10 @@ export function App() {
         copyShown: copyShown
           ? { shown: copyShown.shown, copied: shownCopied, list: copyShown.ready ? payloadFor('list', shown, { spaces }) : null }
           : null,
+        batch: batch ? { noun: batch.noun, spaces: batch.spaces } : null,
       },
     )
-  }, [troubleNow, listed, sight, shown.length, rows.length, sifting.scope, sifting.only, fresh.size, selected, selectedStacked, withStack, readingUrls, spaces, copied, where, inEpicsState, oneUp, ordered.length, oneUpAt.at, menuSaid, selectAll, copyShown, shownCopied, shown])
+  }, [troubleNow, listed, sight, shown.length, rows.length, sifting.scope, sifting.only, fresh.size, selected, selectedStacked, withStack, readingUrls, spaces, copied, where, inEpicsState, oneUp, ordered.length, oneUpAt.at, menuSaid, selectAll, copyShown, shownCopied, shown, batch])
   useEffect(() => {
     if (footing) footer(footerNow)
   }, [footing, footerNow, footer])
@@ -1010,6 +1052,7 @@ export function App() {
           "not on the kehikko that is open" send a person to two different
           places, and neither is something this page could work out. It goes
           above the list, against the rows it is about. */}
+      {batchSaid && <BatchNoteLine note={batchSaid} onUndo={undoBatch} onClose={() => setBatchSaid(null)} />}
       {filterRefused && (
         <p className="border-b border-border bg-destructive/10 px-3 py-1.5 text-xs text-muted-foreground">
           The host would not put this container’s filters back ({filterRefused}) The typed filter has been
@@ -1111,11 +1154,13 @@ export function App() {
                 onGo={(slug) => void goToEpic(slug)}
                 selectAll={selectAll}
                 copyShown={copyShown}
+                batch={batch}
               />
-            ) : selectAll || copyShown ? (
+            ) : selectAll || copyShown || batch ? (
               <>
                 {selectAll && <SelectAllButton selectAll={selectAll} />}
                 {copyShown && <CopyShownButton copy={copyShown} />}
+                {batch && <ShownMenu batch={batch} onOpen={readEpicsNow} />}
               </>
             ) : null
           }

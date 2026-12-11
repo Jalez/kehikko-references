@@ -7,6 +7,7 @@ import { roleRefs } from '../src/live/roles.ts'
 import { KEHIKKO, REVIEWER, sift, siftingOf } from '../src/live/sift.ts'
 import { Heading } from '../src/view/heading.tsx'
 import { CopyShownButton, SelectAllButton, SelectionMenu } from '../src/view/selection-menu.tsx'
+import { ShownMenu, type Batch } from '../src/view/batch-menu.tsx'
 import { ReferenceList } from '../src/view/reference-list.tsx'
 import { row as base } from '../test/fixtures.ts'
 
@@ -76,6 +77,17 @@ const all = collect([
 const sifting = siftingOf({ [KEHIKKO]: [REVIEWER, 'updated-6h'] }, { roles: roleRefs(all), now: NOW })
 const rows = narrowed ? sift(all, sifting) : all
 
+/* Move to a space, and Don't track, on all shown (#792): two spaces, one with a part whose name is long. */
+const batch: Batch = {
+  noun: `all ${rows.length} shown`,
+  spaces: [
+    { id: 'pages', epic: 'pages', parts: [], label: 'Pages in one tree' },
+    { id: 'pages/permissions', epic: 'pages', parts: ['permissions'], label: 'Pages in one tree › Permissions derived from the parent' },
+  ],
+  onMove: () => {},
+  onUntrack: () => {},
+}
+
 const selection = shot === 'select-all' ? [] : shot === 'selected-menu' ? rows.map((one) => one.ref) : ['gh#1401']
 
 function Fixture() {
@@ -95,6 +107,7 @@ function Fixture() {
               <>
                 <SelectAllButton selectAll={{ shown: rows.length, refused: null, onSelect: () => {} }} />
                 <CopyShownButton copy={{ shown: rows.length, ready: true, copied: null, onCopy: () => {} }} />
+                <ShownMenu batch={batch} />
               </>
             ) : shot === 'selected-menu' ? (
               <SelectionMenu
