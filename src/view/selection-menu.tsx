@@ -70,6 +70,44 @@ export function SelectAllButton({ selectAll }: { selectAll: SelectAll }) {
   )
 }
 
+/**
+ * "Copy all shown as a list": every row the filtered list draws, whatever is selected and however many,
+ * as the list by space. Not held to the selection's 32: the copy is this page's own, of rows it holds.
+ */
+export interface CopyShown {
+  shown: number
+  /** The spaces are read (or there is no host to read them from): the copy can have its headings. */
+  ready: boolean
+  /** What the copy said a moment ago (`Copied 40`), or null. */
+  copied: Copied | null
+  onCopy: () => void
+}
+
+/** The words of "Copy all shown as a list". */
+export function copyShownSaid(copy: Pick<CopyShown, 'shown' | 'ready'>): string {
+  if (!copy.ready) return 'Copy the list (reading the spaces…)'
+  return copy.shown === 1 ? 'Copy the one shown as a list' : `Copy all ${copy.shown} shown as a list`
+}
+
+/** The bar's own "Copy list", while nothing is selected: the whole shown list. Its icon alone under 24rem. */
+export function CopyShownButton({ copy }: { copy: CopyShown }) {
+  const said = copyShownSaid(copy)
+  return (
+    <button
+      type="button"
+      data-copy-shown
+      aria-label={said}
+      title={copy.copied ? copy.copied.plain : said}
+      disabled={!copy.ready}
+      onClick={copy.onCopy}
+      className="ml-1 flex h-5 shrink-0 items-center gap-1 rounded-sm border border-border bg-background px-1.5 text-[11px] leading-none text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+    >
+      {copy.copied ? <Check className="size-3" aria-hidden="true" /> : <List className="size-3" aria-hidden="true" />}
+      <span className="hidden @sm:inline" aria-live="polite">{copy.copied ? copiedSaid(copy.copied) : 'Copy list'}</span>
+    </button>
+  )
+}
+
 /** More pages than this are asked about before they are opened. */
 export const OPEN_MANY = 5
 
@@ -91,6 +129,7 @@ export function SelectionMenu({
   onOpen,
   onGo,
   selectAll = null,
+  copyShown = null,
 }: {
   count: number
   /** The addresses of the selected rows, in the order the list shows them. */
@@ -112,6 +151,8 @@ export function SelectionMenu({
   onGo?: (slug: string) => void
   /** "Select all shown", while some row the list shows is not selected; null when all are. */
   selectAll?: SelectAll | null
+  /** "Copy all shown as a list", while the list shows more than is selected; null otherwise. */
+  copyShown?: CopyShown | null
 }) {
   const [asking, setAsking] = useState(false)
   const openable = urls.filter((url): url is string => Boolean(url))
@@ -184,6 +225,17 @@ export function SelectionMenu({
             <List aria-hidden="true" />
             {epics?.state === 'reading' ? 'Copy as a list (reading the spaces…)' : 'Copy as a list, by space'}
           </DropdownMenuItem>
+          {copyShown && (
+            <DropdownMenuItem
+              data-item="list-shown"
+              disabled={!copyShown.ready}
+              onSelect={copyShown.onCopy}
+              title="Copy every reference the list shows, selected or not, as a Markdown list by space"
+            >
+              <List aria-hidden="true" />
+              {copyShownSaid(copyShown)}
+            </DropdownMenuItem>
+          )}
           {stacked && onStack && (
             <DropdownMenuCheckboxItem
               data-item="stack"

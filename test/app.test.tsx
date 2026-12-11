@@ -761,7 +761,7 @@ describe('the order lives in the View menu, not on a row of its own', () => {
   test('draws no sort buttons and no heading row of columns', async () => {
     await open()
     /* The one button there is "Select all" (#792), which orders nothing. */
-    expect(document.querySelectorAll('[data-heading] button:not([role="checkbox"]):not([data-select-all])')).toHaveLength(0)
+    expect(document.querySelectorAll('[data-heading] button:not([role="checkbox"]):not([data-select-all]):not([data-copy-shown])')).toHaveLength(0)
   })
 
   test('a press re-sorts the list, is answered, and the header declares the new value', async () => {
@@ -1963,6 +1963,7 @@ describe('copying the selected references', () => {
       'Copy with links and titles',
       'Copy ids',
       'Copy as a list (reading the spaces…)',
+      'Copy all 5 shown as a list',
       'Select all 5 shown',
       'Clear selection',
     ])
@@ -2210,7 +2211,8 @@ describe('the footer: the host draws it when it says so, the page draws its own 
     act(() => host.context(PROJECT, ['gh#3'], 'an-epic', { scope: 'all' }))
     await settle()
     await waitFor(() => expect(lastFooter(host)!.find((item) => item.id === 'epics')?.options?.map((option) => option.id)).toEqual(['other']))
-    expect(host.calls('epics.list')).toHaveLength(1)
+    /* Once with nothing selected, for the footer's "Copy list" (#792), and once for the selection. */
+    expect(host.calls('epics.list')).toHaveLength(2)
     pressFooter(host, 'epics', 'other')
     await settle()
     expect(host.calls('view.goto')).toEqual([{ epic: 'other' }])
@@ -2506,5 +2508,52 @@ describe('select all shown, and copy them as a list by space', () => {
         `- [!1](${url('!1')}) Loose change`,
       ].join('\n'),
     ])
+  })
+})
+
+/**
+ * "Copy all shown as a list" (#792 follow-up): the whole filtered list, however many, whatever is selected; the
+ * selection's 32 does not hold it back.
+ */
+describe('copy everything shown as a list, past what a selection holds', () => {
+  const many = Array.from({ length: 40 }, (_, i) => row(`!${i + 1}`, { title: `change ${i + 1}` }))
+  let texts: string[] = []
+  const mounted = async () => {
+    texts = []
+    ;(globalThis as Record<string, unknown>).ClipboardItem = undefined
+    Object.defineProperty(globalThis.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (t: string) => void texts.push(t) },
+    })
+    const door = stubDoor({ [PROJECT]: { ok: true, data: readingOf(many) } })
+    door.also['epics.list'] = () => ({ ok: true, data: { epics: [{ slug: 'first', title: 'First ten' }] } })
+    door.also['steps.list'] = () => ({ ok: true, data: { steps: [{ refs: many.slice(0, 10).map((one) => String(one.ref)) }] } })
+    door.also['epic.get'] = () => ({ ok: true, data: {} })
+    const host = stubHost(door)
+    render(<App />)
+    act(() => host.greet(PROJECT))
+    await settle()
+    act(() => host.context(PROJECT, [], 'first', { scope: 'all' }))
+    await settle()
+    return host
+  }
+
+  test('select all is refused at 40, and Copy list copies all 40 under their spaces', async () => {
+    const host = await mounted()
+    expect((document.querySelector('[data-select-all]') as HTMLButtonElement).disabled).toBe(true)
+    const button = document.querySelector('[data-copy-shown]') as HTMLButtonElement
+    expect(button.getAttribute('aria-label')).toBe('Copy all 40 shown as a list')
+    /* Nothing asked before the press: the page reads the spaces on it. */
+    expect(host.calls('epics.list')).toHaveLength(0)
+    act(() => button.click())
+    await settle()
+    await settle()
+    expect(host.calls('epics.list')).toHaveLength(1)
+    expect(texts).toHaveLength(1)
+    const lines = texts[0]!.split('\n')
+    expect(lines[0]).toBe('### First ten')
+    expect(lines.filter((line) => line.startsWith('- ['))).toHaveLength(40)
+    expect(lines).toContain('### Not in any space')
+    expect(host.calls('selection.set')).toEqual([])
   })
 })

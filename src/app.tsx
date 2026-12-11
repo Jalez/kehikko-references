@@ -5,7 +5,7 @@ import { Cover, coverFor, useServerStanding } from 'kehikot-module-protocol/clie
 
 import { ID } from '../manifest.ts'
 import { collect } from '@/live/collect.ts'
-import { copiedSaid, selectedInOrder, urlsOf, type Copied } from '@/live/copy.ts'
+import { copiedSaid, copyPayloadLater, selectedInOrder, urlsOf, type Copied } from '@/live/copy.ts'
 import { filedAt, hasNewActivity, isUnseen, markSeen, oneUpFits, oneUpOrder, positionSaid, seenOf, type SeenBook } from '@/live/one-up.ts'
 import { avatarHostsOfReading, pinImagePolicy } from '@/live/faces.ts'
 import { reading, writing, type QuietBook } from '@/live/keep.ts'
@@ -44,7 +44,7 @@ import {
 import { stacksOf } from '@/live/stack.ts'
 import { payloadFor, ReadingUrls, StackChoice, takesCopyKey, useCopyMany } from '@/view/copy-many.tsx'
 import { Heading } from '@/view/heading.tsx'
-import { SelectAllButton, SelectionMenu, type SelectAll } from '@/view/selection-menu.tsx'
+import { CopyShownButton, SelectAllButton, SelectionMenu, type CopyShown, type SelectAll } from '@/view/selection-menu.tsx'
 import { allShown } from '@/live/select-all.ts'
 import { ReferenceList } from '@/view/reference-list.tsx'
 import { SourceTrouble } from '@/view/sources.tsx'
@@ -719,6 +719,30 @@ export function App() {
   /* The spaces a copy as a list is headed by: the same reading, when it has arrived; none outside a host. */
   const spaces = where === 'hosted' && epicsRead && 'reading' in epicsRead ? epicsRead.reading : null
   const { copied, copy, noteCopied } = useCopyMany(selected, withStack, readingUrls, spaces)
+  /* "Copy all shown as a list": the whole filtered list, not held to the selection's cap (#792). */
+  const { copied: shownCopied, copy: copyShownNow, noteCopied: noteShownCopied } = useCopyMany(shown, false, readingUrls, spaces)
+  /* On the page's own press: with the spaces in hand, at once; otherwise the clipboard is given the list as a promise
+     in this press (`copyPayloadLater`) and the spaces are asked for while it waits. */
+  const copyShownList = useCallback(async () => {
+    if (where !== 'hosted' || spaces) return copyShownNow('list')
+    const later = readEpics().then((answer) => payloadFor('list', shown, { spaces: answer.ok ? answer.reading : null }))
+    const ok = await copyPayloadLater(later)
+    if (ok) noteShownCopied('list')
+    return ok
+  }, [where, spaces, copyShownNow, readEpics, shown, noteShownCopied])
+  const copyShown = useMemo<CopyShown | null>(
+    () =>
+      shown.length > selected.length
+        ? {
+            shown: shown.length,
+            /* The footer's copy needs the spaces read first; the page's own press reads them itself. */
+            ready: !footing || where !== 'hosted' || epicsRead !== null,
+            copied: shownCopied,
+            onCopy: () => void copyShownList(),
+          }
+        : null,
+    [shown.length, selected.length, footing, where, epicsRead, shownCopied, copyShownList],
+  )
   /* "Select all shown" (#792): every row the filtered list draws, added to what is selected. */
   const all = useMemo(() => allShown(selection, shown), [selection, shown])
   const selectAll = useMemo<SelectAll | null>(
@@ -731,6 +755,12 @@ export function App() {
   useEffect(() => {
     if (footing && where === 'hosted' && anySelected) readEpicsNow()
   }, [footing, where, anySelected, readEpicsNow])
+  /* The footer's "Copy list" hands the host its text before the press, so with the footer the host draws and nothing
+     selected the spaces are read once per reading. The page's own button reads them on its press instead. */
+  const readingAt = sight.at === 'read' ? sight.reading.at : null
+  useEffect(() => {
+    if (footing && where === 'hosted' && readingAt !== null && !anySelected) readEpicsNow()
+  }, [footing, where, readingAt, anySelected, readEpicsNow])
 
   footerPress.current = (item, value, carried) =>
     footerPressed(
@@ -741,6 +771,7 @@ export function App() {
         setStack: setWithStack,
         clear: () => select([]),
         selectAll: () => selectAll?.refused === null && selectAll.onSelect(),
+        shownCopied: () => noteShownCopied('list'),
         retry: refresh,
         closeTroubles: () => closeTroubles(troubled),
         goToEpic,
@@ -871,9 +902,12 @@ export function App() {
         menu: menuSaid,
         trouble: troubleNow,
         selectAll: selectAll ? { shown: selectAll.shown, refused: selectAll.refused } : null,
+        copyShown: copyShown
+          ? { shown: copyShown.shown, copied: shownCopied, list: copyShown.ready ? payloadFor('list', shown, { spaces }) : null }
+          : null,
       },
     )
-  }, [troubleNow, listed, sight, shown.length, rows.length, sifting.scope, sifting.only, fresh.size, selected, selectedStacked, withStack, readingUrls, spaces, copied, where, inEpicsState, oneUp, ordered.length, oneUpAt.at, menuSaid, selectAll])
+  }, [troubleNow, listed, sight, shown.length, rows.length, sifting.scope, sifting.only, fresh.size, selected, selectedStacked, withStack, readingUrls, spaces, copied, where, inEpicsState, oneUp, ordered.length, oneUpAt.at, menuSaid, selectAll, copyShown, shownCopied, shown])
   useEffect(() => {
     if (footing) footer(footerNow)
   }, [footing, footerNow, footer])
@@ -1076,9 +1110,13 @@ export function App() {
                 onOpen={readEpicsNow}
                 onGo={(slug) => void goToEpic(slug)}
                 selectAll={selectAll}
+                copyShown={copyShown}
               />
-            ) : selectAll ? (
-              <SelectAllButton selectAll={selectAll} />
+            ) : selectAll || copyShown ? (
+              <>
+                {selectAll && <SelectAllButton selectAll={selectAll} />}
+                {copyShown && <CopyShownButton copy={copyShown} />}
+              </>
             ) : null
           }
         />
