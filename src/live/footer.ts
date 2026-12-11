@@ -45,6 +45,10 @@ export interface FooterSelection {
   /** What Copy and Copy ids put on the clipboard (protocol 2.40.0: the host writes it), with the stacks only if `withStack`. */
   linked?: RunCopy
   ids?: RunCopy
+  /** What "Copy list" puts on the clipboard: a Markdown list, a heading per space (`list-copy.ts`). */
+  list?: RunCopy
+  /** The spaces are still being read: "Copy list" waits for them rather than copying without headings. */
+  listReading?: boolean
   /** The selected rows' addresses that can be opened, in order. */
   urls?: readonly string[]
 }
@@ -72,6 +76,8 @@ export const FOOTER = {
   open: 'open',
   copy: 'copy',
   copyIds: 'copy-ids',
+  copyList: 'copy-list',
+  selectAll: 'select-all',
   stack: 'with-stack',
   epics: 'epics',
   clear: 'clear',
@@ -97,6 +103,8 @@ export interface FooterNow {
    * on this text (`actsOn`).
    */
   trouble?: { text: string; tooltip: string; busy: boolean } | null
+  /** "Select all shown", while some shown row is not selected: how many are shown, and why it cannot be pressed. */
+  selectAll?: { shown: number; refused: string | null } | null
 }
 
 /** Cut to `max` characters, with an ellipsis when cut. */
@@ -129,6 +137,18 @@ export function footerItems(facts: HeadingFacts, selection: FooterSelection | nu
       tooltip: 'Read the trackers again.',
     })
     items.push({ kind: 'run', id: FOOTER.troubleClose, label: 'Dismiss', icon: 'x', actsOn: FOOTER.trouble, optional: true, tooltip: 'Dismiss this until a source fails differently.' })
+  }
+  if (now.selectAll) {
+    items.push({
+      kind: 'run',
+      id: FOOTER.selectAll,
+      label: 'Select all',
+      icon: 'check',
+      align: 'end',
+      optional: true,
+      tooltip: tip(now.selectAll.shown === 1 ? 'Select the one reference shown.' : `Select all ${now.selectAll.shown} references shown.`),
+      disabled: now.selectAll.refused,
+    })
   }
   if (!selection || selection.count < 1) return items
 
@@ -197,6 +217,17 @@ export function footerItems(facts: HeadingFacts, selection: FooterSelection | nu
       tooltip: 'Add each stack the selected references are in to what Copy and Copy ids put on the clipboard.',
     })
   }
+  /* After "With stack", which changes only the two copies above; the list copy takes no stacks. */
+  const list = carriedCopy(selection.list)
+  items.push({
+    kind: 'run',
+    id: FOOTER.copyList,
+    label: 'Copy list',
+    align: 'end',
+    optional: true,
+    tooltip: 'Copy the selected references as a Markdown list, a heading per space, each linked with its title.',
+    ...(selection.listReading ? { disabled: 'Reading the spaces the references are in.' } : list ? { copy: list } : { disabled: COPY_TOO_MUCH }),
+  })
   if (epics?.state === 'read') {
     const options = epics.links
       .filter((link) => link.slug.length <= LIMITS.HEADER_ID)
@@ -223,7 +254,9 @@ export function footerItems(facts: HeadingFacts, selection: FooterSelection | nu
 /** What a footer press can do, handed in by the page. */
 export interface FooterActs {
   /** The host copied the selection (protocol 2.40.0): say so ("Copied 3", "Copied 2 + stack"); nothing is written here. */
-  copied: (kind: 'linked' | 'ids') => void
+  copied: (kind: 'linked' | 'ids' | 'list') => void
+  /** Select every row the list shows. */
+  selectAll?: () => void
   /** "With stack" was turned on or off. */
   setStack: (on: boolean) => void
   clear: () => void
@@ -246,10 +279,11 @@ export const OPEN_REFUSED = 'Kehikot did not open that page. Open it from its ro
 export async function footerPressed(item: string, value: unknown, acts: FooterActs, carried?: 'copy' | 'open'): Promise<string | void> {
   /* The host did the act in the person's click (protocol 2.40.0); this page only says what came of it. */
   if (item === FOOTER.open) return carried === 'open' ? undefined : OPEN_REFUSED
-  if (item === FOOTER.copy || item === FOOTER.copyIds) {
+  if (item === FOOTER.copy || item === FOOTER.copyIds || item === FOOTER.copyList) {
     if (carried !== 'copy') return COPY_REFUSED
-    return void acts.copied(item === FOOTER.copyIds ? 'ids' : 'linked')
+    return void acts.copied(item === FOOTER.copyIds ? 'ids' : item === FOOTER.copyList ? 'list' : 'linked')
   }
+  if (item === FOOTER.selectAll) return void acts.selectAll?.()
   if (item === FOOTER.stack) {
     if (typeof value !== 'boolean') return 'Say whether to copy with the stack: true or false.'
     return void acts.setStack(value)

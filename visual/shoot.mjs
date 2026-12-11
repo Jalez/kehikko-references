@@ -6,7 +6,8 @@
 //     this reading;
 //   - under 24rem a title is on screen, or an identifier or a state is not; from 24rem a title is not drawn;
 //   - under 24rem focusing a row does not show its whole title in a tooltip;
-//   - narrowed to "I'm reviewer" and "Updated in 6 h", it draws any row but the two that are.
+//   - narrowed to "I'm reviewer" and "Updated in 6 h", it draws any row but the two that are;
+//   - "Select all" is not drawn, or the selection menu does not open with "Copy as a list" inside the window.
 //
 //   node visual/shoot.mjs        (after `bunx vite build --config visual/vite.config.ts`; see .github/workflows/visual.yml)
 //
@@ -45,6 +46,9 @@ const CASES = [
   { name: 'list', narrowOnly: false },
   /* "Show only": I'm reviewer, updated in 6 h (Jalez/kehikko#783), with the heading that says so. */
   { name: 'narrowed', narrowOnly: false, query: '&case=narrowed', expect: ['gh#1401', 'gh#1408'] },
+  /* Select all shown, and the selection menu open on "Copy as a list, by space" (Jalez/kehikko#792). */
+  { name: 'select-all', narrowOnly: false, query: '&case=select-all', expect: ['gh#1401', 'gh#1408'], shows: '[data-select-all]' },
+  { name: 'selected-menu', narrowOnly: false, query: '&case=selected-menu', expect: ['gh#1401', 'gh#1408'], open: '[data-selection-menu] button', shows: '[data-item="list"]' },
   { name: 'tooltip', narrowOnly: true, focus: 'li[data-ref] button:not([role="checkbox"])' },
 ]
 
@@ -103,6 +107,17 @@ try {
         await tab.goto(`${page}?theme=${theme}${shot.query ?? ''}`)
         await tab.waitForSelector('li[data-ref]')
         const where = `${shot.name} at ${width}px ${theme}`
+        if (shot.open) {
+          /* By keyboard, as a person can: focus the trigger and press Enter. */
+          await tab.locator(shot.open).first().focus()
+          await tab.keyboard.press('Enter')
+          await tab.locator('[role="menu"]').waitFor({ timeout: 3000 }).catch(() => wrong.push(`${where}: the menu did not open`))
+        }
+        if (shot.shows) {
+          const box = await tab.locator(shot.shows).first().boundingBox()
+          if (!box || box.width < 8) wrong.push(`${where}: ${shot.shows} is not drawn`)
+          else if (box.x < 0 || box.x + box.width > width + 0.5) wrong.push(`${where}: ${shot.shows} is not inside the window`)
+        }
         if (shot.focus) {
           const button = tab.locator(shot.focus).first()
           await button.focus()

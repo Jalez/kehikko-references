@@ -760,7 +760,8 @@ describe('the order lives in the View menu, not on a row of its own', () => {
 
   test('draws no sort buttons and no heading row of columns', async () => {
     await open()
-    expect(document.querySelectorAll('[data-heading] button:not([role="checkbox"])')).toHaveLength(0)
+    /* The one button there is "Select all" (#792), which orders nothing. */
+    expect(document.querySelectorAll('[data-heading] button:not([role="checkbox"]):not([data-select-all])')).toHaveLength(0)
   })
 
   test('a press re-sorts the list, is answered, and the header declares the new value', async () => {
@@ -1957,7 +1958,14 @@ describe('copying the selected references', () => {
     act(() => host.context(PROJECT, ['gh#3']))
     await settle()
     const items = await menuItems()
-    expect(items.map((item) => item.textContent)).toEqual(['Open in your browser', 'Copy with links and titles', 'Copy ids', 'Clear selection'])
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Open in your browser',
+      'Copy with links and titles',
+      'Copy ids',
+      'Copy as a list (reading the spaces…)',
+      'Select all 5 shown',
+      'Clear selection',
+    ])
   })
 
   test('with one selected, "Open in your browser" opens that page outside', async () => {
@@ -2042,7 +2050,7 @@ describe('copying the selected references', () => {
     act(() => host.context(PROJECT, ['gh#3', 'gh#1']))
     await settle()
     const items = await menuItems()
-    act(() => items[3]!.click())
+    act(() => items.find((item) => item.textContent === 'Clear selection')!.click())
     expect(host.calls('selection.set')).toEqual([{ refs: [] }])
   })
 
@@ -2410,5 +2418,93 @@ describe('a source that could not be read: try again, and close', () => {
     act(() => host.refresh())
     await settle()
     expect(trouble()).not.toBeNull()
+  })
+})
+
+/**
+ * Jalez/kehikko#792, done when: with a filtered list on screen, one press
+ * selects everything shown, and a copy puts `[!id](url) title` lines under a
+ * heading per space on the clipboard.
+ */
+describe('select all shown, and copy them as a list by space', () => {
+  const READ = {
+    ok: true as const,
+    data: readingOf([
+      row('!3907', { title: 'Wire the store', links: [{ ref: '#3912', relation: 'closes' }] }),
+      row('#3912', { title: 'The store is wired' }),
+      row('!4019', { title: 'Drop the old cache' }),
+      row('!1', { title: 'Loose change' }),
+      row('#3920', { title: 'An issue nobody filtered for' }),
+    ]),
+  }
+  const EPICS: Record<string, unknown> = {
+    'epics.list': { epics: [{ slug: 'store', title: 'The store' }, { slug: 'cache', title: 'Caching' }] },
+    'steps.list store': { steps: [{ refs: ['#3912'] }] },
+    'steps.list cache': { steps: [{ refs: ['!4019', '#3920'] }] },
+  }
+  let texts: string[] = []
+  const mounted = async (filters: Choice) => {
+    texts = []
+    ;(globalThis as Record<string, unknown>).ClipboardItem = undefined
+    Object.defineProperty(globalThis.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (t: string) => void texts.push(t) },
+    })
+    const door = stubDoor({ [PROJECT]: READ })
+    for (const method of ['epics.list', 'steps.list', 'epic.get']) {
+      door.also[method] = (params): Answer => {
+        const said = EPICS[`${method}${params.epic ? ` ${params.epic}` : ''}`]
+        return said === undefined ? { ok: false, error: 'no' } : { ok: true, data: said }
+      }
+    }
+    const host = stubHost(door)
+    render(<App />)
+    act(() => host.greet(PROJECT))
+    await settle()
+    act(() => host.context(PROJECT, [], 'store', filters))
+    await settle()
+    return host
+  }
+  /* Only the merge requests: the issues are hidden. */
+  const CHANGES: Choice = { scope: 'all', hide: ['issue:open', 'issue:closed'] }
+
+  test('one press selects every row the filtered list shows, and nothing it hides', async () => {
+    const host = await mounted(CHANGES)
+    const button = document.querySelector('[data-select-all]') as HTMLButtonElement
+    expect(button.getAttribute('aria-label')).toBe('Select all 3 shown')
+    act(() => button.click())
+    expect(host.calls('selection.set')).toEqual([{ refs: ['!3907', '!4019', '!1'] }])
+  })
+
+  test('then the copy is a heading per space and a linked line per reference', async () => {
+    const host = await mounted(CHANGES)
+    act(() => host.context(PROJECT, ['!3907', '!4019', '!1'], 'store', CHANGES))
+    await settle()
+    expect(document.querySelector('[data-select-all]')).toBeNull()
+    const trigger = document.querySelector('[data-selection-menu] button') as HTMLElement
+    trigger.focus()
+    act(() => {
+      fireEvent.keyDown(trigger, { key: 'Enter' })
+    })
+    await waitFor(() => expect(document.querySelector('[data-item="list"]')?.textContent).toBe('Copy as a list, by space'))
+    expect(document.querySelector('[data-item="select-all"]')).toBeNull()
+    act(() => (document.querySelector('[data-item="list"]') as HTMLElement).click())
+    await settle()
+    const url = (ref: string) => (READ.data.rows as { ref: string; url: string }[]).find((one) => one.ref === ref)!.url
+    expect(texts).toEqual([
+      [
+        '### The store',
+        '',
+        `- [!3907](${url('!3907')}) Wire the store`,
+        '',
+        '### Caching',
+        '',
+        `- [!4019](${url('!4019')}) Drop the old cache`,
+        '',
+        '### Not in any space',
+        '',
+        `- [!1](${url('!1')}) Loose change`,
+      ].join('\n'),
+    ])
   })
 })

@@ -44,7 +44,8 @@ import {
 import { stacksOf } from '@/live/stack.ts'
 import { payloadFor, ReadingUrls, StackChoice, takesCopyKey, useCopyMany } from '@/view/copy-many.tsx'
 import { Heading } from '@/view/heading.tsx'
-import { SelectionMenu } from '@/view/selection-menu.tsx'
+import { SelectAllButton, SelectionMenu, type SelectAll } from '@/view/selection-menu.tsx'
+import { allShown } from '@/live/select-all.ts'
 import { ReferenceList } from '@/view/reference-list.tsx'
 import { SourceTrouble } from '@/view/sources.tsx'
 import { ItemMenu, useItemMenu } from '@/view/item-menu.tsx'
@@ -693,7 +694,6 @@ export function App() {
   const selected = useMemo(() => selectedInOrder(shown, selection), [shown, selection])
   /* Every row of the reading's URL: a copy with its stack links each member from here, copied or not. */
   const readingUrls = useMemo(() => urlsOf(rows), [rows])
-  const { copied, copy, noteCopied } = useCopyMany(selected, withStack, readingUrls)
   /* Protocol 2.40.0: the footer the host draws is declared only where the host also carries out the
      selection's copy and open in the person's click; anywhere else the page keeps its own bar. */
   const footing = declaresFooter(drawsFooter, hostCarries)
@@ -716,6 +716,15 @@ export function App() {
     if ('why' in epicsRead) return { state: 'failed', why: epicsRead.why }
     return { state: 'read', links: epicsFor(selected.map((one) => one.ref), epicsRead.reading, rows) }
   }, [epicsRead, selected, rows])
+  /* The spaces a copy as a list is headed by: the same reading, when it has arrived; none outside a host. */
+  const spaces = where === 'hosted' && epicsRead && 'reading' in epicsRead ? epicsRead.reading : null
+  const { copied, copy, noteCopied } = useCopyMany(selected, withStack, readingUrls, spaces)
+  /* "Select all shown" (#792): every row the filtered list draws, added to what is selected. */
+  const all = useMemo(() => allShown(selection, shown), [selection, shown])
+  const selectAll = useMemo<SelectAll | null>(
+    () => (all ? { shown: shown.length, refused: all.refused, onSelect: () => select(all.refs) } : null),
+    [all, shown.length, select],
+  )
   /* With the footer the host draws there is no menu opening here to read the epics on, so they are
      read when something becomes selected, for its "In epics" jump. */
   const anySelected = selected.length > 0
@@ -731,6 +740,7 @@ export function App() {
         copied: noteCopied,
         setStack: setWithStack,
         clear: () => select([]),
+        selectAll: () => selectAll?.refused === null && selectAll.onSelect(),
         retry: refresh,
         closeTroubles: () => closeTroubles(troubled),
         goToEpic,
@@ -851,12 +861,19 @@ export function App() {
             withStack,
             linked: payloadFor('linked', selected, { stack: withStack, urls: readingUrls }),
             ids: payloadFor('ids', selected, { stack: withStack, urls: readingUrls }),
+            list: payloadFor('list', selected, { spaces }),
+            listReading: where === 'hosted' && inEpicsState.state === 'reading',
             urls: selected.flatMap((row) => (row.url ? [row.url] : [])),
           }
         : null,
-      { position: oneUp && ordered.length ? positionSaid(oneUpAt.at, ordered.length) : null, menu: menuSaid, trouble: troubleNow },
+      {
+        position: oneUp && ordered.length ? positionSaid(oneUpAt.at, ordered.length) : null,
+        menu: menuSaid,
+        trouble: troubleNow,
+        selectAll: selectAll ? { shown: selectAll.shown, refused: selectAll.refused } : null,
+      },
     )
-  }, [troubleNow, listed, sight, shown.length, rows.length, sifting.scope, fresh.size, selected, selectedStacked, withStack, readingUrls, copied, where, inEpicsState, oneUp, ordered.length, oneUpAt.at, menuSaid])
+  }, [troubleNow, listed, sight, shown.length, rows.length, sifting.scope, sifting.only, fresh.size, selected, selectedStacked, withStack, readingUrls, spaces, copied, where, inEpicsState, oneUp, ordered.length, oneUpAt.at, menuSaid, selectAll])
   useEffect(() => {
     if (footing) footer(footerNow)
   }, [footing, footerNow, footer])
@@ -1058,7 +1075,10 @@ export function App() {
                 epics={where === 'hosted' ? inEpicsState : null}
                 onOpen={readEpicsNow}
                 onGo={(slug) => void goToEpic(slug)}
+                selectAll={selectAll}
               />
+            ) : selectAll ? (
+              <SelectAllButton selectAll={selectAll} />
             ) : null
           }
         />

@@ -220,6 +220,28 @@ while rows are selected, unless text is selected or focus is in a field
 (`takesCopyKey`). The copy is written in this page, never from a header item: a
 clipboard write needs the press in this frame.
 
+**Select all shown, and copy them as a list by space** (Jalez/kehikko#792).
+With nothing selected the bar has a "Select all" button (its icon alone under
+24rem, named "Select all 12 shown" at every width); with something selected the
+menu has "Select all 12 shown" while any row the list shows is not selected; a
+host-drawn footer has a "Select all" run. One press selects every row the list
+draws after every filter (`allShown` in `live/select-all.ts`), added to what is
+already selected so a pick in another container stays. A selection holds at most
+`LIMITS.REFS` (32); a press that would go past it is flat, saying so, rather
+than selecting part of the list.
+
+"Copy as a list, by space" (the footer's "Copy list") puts the selected rows on
+the clipboard under a heading per space (`live/list-copy.ts`): Markdown in
+`text/plain` — `### The store`, a blank line, then `- [!3907](url) Wire the
+store` — and the same as `<h3>`/`<ul>` in `text/html`; a clipboard that takes
+only text gets the Markdown. A space is an epic of the project, from the same
+reading as "In epics" below, and a row is in it by the same rule; a row in two
+is under both, one in none is under "Not in any space", last. The reference is
+written as its forge writes it: `!3907` and `#187` on GitLab, `#41` (not
+`gh#41`) on GitHub. The menu item waits while the spaces are read; with no host
+the list has no headings. Titles and space names stay text, escaped in the html:
+the links are the only thing the copy formats.
+
 Under those, the menu has an "In epics" section: every epic of the project the
 selected references belong to. A reference belongs to an epic when the epic
 names it, or, for a change, names an issue it closes or is part of (the ties of

@@ -23,7 +23,10 @@ export function rowsStates() {
       footer: footerItems(
         { ...facts, showing: 37, scope: 'epic', unread: [{ ref: '#9', reason: 'not-found' }], fresh: 2 },
         null,
-        { trouble: { text: 'gitlab.example.org/team/app could not be read', tooltip: 'The host could not reach it.', busy: false } },
+        {
+          trouble: { text: 'gitlab.example.org/team/app could not be read', tooltip: 'The host could not reach it.', busy: false },
+          selectAll: { shown: 37, refused: 'At most 32 references can be selected at once, and this would be 37. Narrow the list first.' },
+        },
       ),
       state: true,
     },
@@ -45,9 +48,10 @@ export function rowsStates() {
           },
           linked: { plain: '#12 Migrate the store' },
           ids: { plain: '#12' },
+          list: { plain: '### Another epic\n\n- [#12](https://github.com/o/r/issues/12) Migrate the store' },
           urls: ['https://github.com/o/r/issues/12'],
         },
-        { position: '3 of 412' },
+        { position: '3 of 412', selectAll: { shown: 412, refused: 'At most 32 references can be selected at once, and this would be 412. Narrow the list first.' } },
       ),
       state: true,
     },
