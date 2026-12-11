@@ -81,6 +81,21 @@ describe('select all shown', () => {
   })
 })
 
+describe('the footer: Copy list of everything shown', () => {
+  const facts = { project: '/p/x', showing: 40, total: 90 }
+  test('offered with the host carrying the text, waiting while the spaces are read, and its press said', async () => {
+    const ready = footerItems(facts, null, { copyShown: { shown: 40, copied: null, list: { plain: '- !1 a' } } })
+    expect(ready.find((item) => item.id === FOOTER.copyShown)).toMatchObject({ kind: 'run', label: 'Copy list', copy: { plain: '- !1 a' } })
+    const reading = footerItems(facts, null, { copyShown: { shown: 40, copied: null, list: null } })
+    expect(reading.find((item) => item.id === FOOTER.copyShown)).toMatchObject({ disabled: 'Reading the spaces the references are in.' })
+    let said = 0
+    const acts = { copied: () => {}, clear: () => {}, setStack: () => {}, goToEpic: async () => true, shownCopied: () => void (said += 1) }
+    expect(await footerPressed(FOOTER.copyShown, undefined, acts)).toBeTruthy()
+    await footerPressed(FOOTER.copyShown, undefined, acts, 'copy')
+    expect(said).toBe(1)
+  })
+})
+
 describe('the footer', () => {
   const facts = { project: '/p/x', showing: 3, total: 9 }
 

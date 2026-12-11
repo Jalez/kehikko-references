@@ -247,3 +247,33 @@ export async function copyPayload(payload: Payload): Promise<boolean> {
     return false
   }
 }
+
+/**
+ * The same write as `copyPayload`, for a payload still being worked out: the clipboard item is made in the person's
+ * press with promised blobs, which a browser holds the press open for (WebKit refuses a write made after an await).
+ * Where that is refused, the plain text is written once the payload is in.
+ */
+export async function copyPayloadLater(payload: Promise<Payload>): Promise<boolean> {
+  const clipboard = globalThis.navigator?.clipboard
+  if (!clipboard) return false
+  const Item = (globalThis as { ClipboardItem?: typeof ClipboardItem }).ClipboardItem
+  if (Item && typeof clipboard.write === 'function') {
+    try {
+      await clipboard.write([
+        new Item({
+          'text/html': payload.then((one) => new Blob([one.html], { type: 'text/html' })),
+          'text/plain': payload.then((one) => new Blob([one.plain], { type: 'text/plain' })),
+        }),
+      ])
+      return true
+    } catch {
+      /* fall through to plain text */
+    }
+  }
+  try {
+    await clipboard.writeText((await payload).plain)
+    return true
+  } catch {
+    return false
+  }
+}

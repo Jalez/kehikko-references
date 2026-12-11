@@ -6,7 +6,7 @@ import { collect } from '../src/live/collect.ts'
 import { roleRefs } from '../src/live/roles.ts'
 import { KEHIKKO, REVIEWER, sift, siftingOf } from '../src/live/sift.ts'
 import { Heading } from '../src/view/heading.tsx'
-import { SelectAllButton, SelectionMenu } from '../src/view/selection-menu.tsx'
+import { CopyShownButton, SelectAllButton, SelectionMenu } from '../src/view/selection-menu.tsx'
 import { ReferenceList } from '../src/view/reference-list.tsx'
 import { row as base } from '../test/fixtures.ts'
 
@@ -92,7 +92,10 @@ function Fixture() {
           now={NOW}
           action={
             shot === 'select-all' ? (
-              <SelectAllButton selectAll={{ shown: rows.length, refused: null, onSelect: () => {} }} />
+              <>
+                <SelectAllButton selectAll={{ shown: rows.length, refused: null, onSelect: () => {} }} />
+                <CopyShownButton copy={{ shown: rows.length, ready: true, copied: null, onCopy: () => {} }} />
+              </>
             ) : shot === 'selected-menu' ? (
               <SelectionMenu
                 count={selection.length}

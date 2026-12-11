@@ -14,7 +14,9 @@ export function rowsStates() {
     {
       name: 'the whole list, nothing selected',
       header: [orderItem('moved')],
-      footer: footerItems(facts),
+      footer: footerItems(facts, null, {
+        copyShown: { shown: 412, copied: null, list: { plain: '### Harbour\n\n- [!12](https://gitlab.com/g/p/-/merge_requests/12) Migrate the store' } },
+      }),
       state: true,
     },
     {

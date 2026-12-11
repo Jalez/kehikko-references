@@ -62,6 +62,8 @@ export function carriedCopy(copy: RunCopy | undefined): RunCopy | null {
 
 /** Why the footer cannot copy this much, said where the run is drawn. */
 export const COPY_TOO_MUCH = 'That is more than the footer can copy at once. Press ⌘C in the list to copy the selected references.'
+/** Why the footer cannot copy the whole shown list. */
+export const COPY_TOO_MUCH_SHOWN = 'That is more than the footer can copy at once. Narrow the list, or copy it in parts.'
 /** Why Open is flat with several selected: one press is one window. */
 export const OPEN_ONE = 'The footer opens one reference at a time: select just one, or open each from its row.'
 
@@ -77,6 +79,7 @@ export const FOOTER = {
   copy: 'copy',
   copyIds: 'copy-ids',
   copyList: 'copy-list',
+  copyShown: 'copy-shown',
   selectAll: 'select-all',
   stack: 'with-stack',
   epics: 'epics',
@@ -105,6 +108,11 @@ export interface FooterNow {
   trouble?: { text: string; tooltip: string; busy: boolean } | null
   /** "Select all shown", while some shown row is not selected: how many are shown, and why it cannot be pressed. */
   selectAll?: { shown: number; refused: string | null } | null
+  /**
+   * "Copy list" of everything shown, while the list shows more than is selected: how many, what it copied a moment ago,
+   * and the text the host writes (null while the spaces are read).
+   */
+  copyShown?: { shown: number; copied: Copied | null; list: RunCopy | null } | null
 }
 
 /** Cut to `max` characters, with an ellipsis when cut. */
@@ -148,6 +156,22 @@ export function footerItems(facts: HeadingFacts, selection: FooterSelection | nu
       optional: true,
       tooltip: tip(now.selectAll.shown === 1 ? 'Select the one reference shown.' : `Select all ${now.selectAll.shown} references shown.`),
       disabled: now.selectAll.refused,
+    })
+  }
+  if (now.copyShown) {
+    const list = now.copyShown.list === null ? null : carriedCopy(now.copyShown.list)
+    items.push({
+      kind: 'run',
+      id: FOOTER.copyShown,
+      label: now.copyShown.copied ? copiedSaid(now.copyShown.copied) : 'Copy list',
+      align: 'end',
+      optional: true,
+      tooltip: tip(
+        now.copyShown.copied
+          ? now.copyShown.copied.plain
+          : `Copy all ${now.copyShown.shown} references shown as a Markdown list, a heading per space, selected or not.`,
+      ),
+      ...(now.copyShown.list === null ? { disabled: 'Reading the spaces the references are in.' } : list ? { copy: list } : { disabled: COPY_TOO_MUCH_SHOWN }),
     })
   }
   if (!selection || selection.count < 1) return items
@@ -257,6 +281,8 @@ export interface FooterActs {
   copied: (kind: 'linked' | 'ids' | 'list') => void
   /** Select every row the list shows. */
   selectAll?: () => void
+  /** The host copied the whole shown list: say so. */
+  shownCopied?: () => void
   /** "With stack" was turned on or off. */
   setStack: (on: boolean) => void
   clear: () => void
@@ -284,6 +310,10 @@ export async function footerPressed(item: string, value: unknown, acts: FooterAc
     return void acts.copied(item === FOOTER.copyIds ? 'ids' : item === FOOTER.copyList ? 'list' : 'linked')
   }
   if (item === FOOTER.selectAll) return void acts.selectAll?.()
+  if (item === FOOTER.copyShown) {
+    if (carried !== 'copy') return COPY_REFUSED
+    return void acts.shownCopied?.()
+  }
   if (item === FOOTER.stack) {
     if (typeof value !== 'boolean') return 'Say whether to copy with the stack: true or false.'
     return void acts.setStack(value)

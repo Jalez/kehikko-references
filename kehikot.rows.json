@@ -44,6 +44,17 @@
         "id": "age",
         "text": "read 2 min ago",
         "optional": true
+      },
+      {
+        "kind": "run",
+        "id": "copy-shown",
+        "label": "Copy list",
+        "align": "end",
+        "optional": true,
+        "tooltip": "Copy all 412 references shown as a Markdown list, a heading per space, selected or not.",
+        "copy": {
+          "plain": "### Harbour\n\n- [!12](https://gitlab.com/g/p/-/merge_requests/12) Migrate the store"
+        }
       }
     ],
     "state": true

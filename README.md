@@ -242,6 +242,17 @@ written as its forge writes it: `!3907` and `#187` on GitLab, `#41` (not
 the list has no headings. Titles and space names stay text, escaped in the html:
 the links are the only thing the copy formats.
 
+**Copy all shown, however many.** A selection holds 32, and "all my changes
+waiting for review" can be more. So "Copy list" in the bar (with nothing
+selected; its icon alone under 24rem, named "Copy all 40 shown as a list"), "Copy
+all 40 shown as a list" in the selection menu while the list shows more than is
+selected, and the footer's "Copy list" copy every row the filtered list draws,
+by space, without selecting anything. The page's own button reads the spaces
+on its press and hands the clipboard the list as a promise in that press
+(`copyPayloadLater`), so nothing is read before; the footer hands the host its
+text before the press, so with the footer the host draws the spaces are read
+once per reading while nothing is selected.
+
 Under those, the menu has an "In epics" section: every epic of the project the
 selected references belong to. A reference belongs to an epic when the epic
 names it, or, for a change, names an issue it closes or is part of (the ties of
