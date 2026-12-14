@@ -284,6 +284,52 @@ module's footer: last in the page, sticky at the bottom, the list scrolling
 above it, so the host's frame header, which overlaps the top of a folded or
 collapsed container, never covers it. It wraps rather than overflows.
 
+### Asking for reviews: Space, Reviewer, and a list for review (Jalez/kehikko#880)
+
+Asking a teammate for reviews is a list like this in a team chat, and it used to be
+built by hand or by an agent with a dozen tracker calls:
+
+```
+### Tool & Skill Catalog
+
+- [!4916](url) fix(tools): add an offered tool (suggested: @bo — assigned reviewer)
+- [!5723](url) feat(shared): innovium.json can declare a tool package (suggested: @team/catalog — code owner of src/tools/a.ts)
+```
+
+- **Space column** — the spaces that name a row (`Epic › part`), by the same rule as
+  "Copy as a list, by space": the host's epics, their journey steps' refs and their
+  parts (`epics.list`, `steps.list`, `epic.get`), read once per reading. No second
+  mapping, no tracker call.
+- **Reviewer column** — `suggestReviewer` in `src/live/review.ts`, the first rule
+  that names somebody, said in the tooltip: an assigned reviewer (one still asked
+  first) › somebody who already reviewed or commented › a code owner of its files
+  (the project's CODEOWNERS) › the most frequent other committer on its files
+  (`git log` in the project's folder). Never the author, never a bot.
+- **Ready for review** — `readyForReview`: an open change, never a draft, never
+  waiting on its author (changes requested with no push since, the tracker's
+  `changes-requested`, a failed pipeline), never one already approved. A review
+  bot's or a workflow's label decides first where there is one
+  (`waiting-on-author`, `workflow::in dev`, `needs-review`, `ready for review`), but
+  never makes a draft ready.
+- **Draft filter** — Show only › Drafts / Not drafts; neither or both on is both.
+  The same `isDraft` ready-for-review reads.
+- **Copy ready for review** — in the item menu: the shown rows that are ready, by
+  space, with reviewers. "Copy as a list, by space" of a selection carries the
+  reviewers too.
+- **`list_for_review`** — this module's one MCP tool (`server/mcp.ts`), by `ids` or
+  `filter` (`ready-for-review`, `drafts`, `not-drafts`, `open`). It and the copy go
+  through the same `forReview` (`src/live/for-review.ts`) and `listPayload`.
+
+**What it costs.** Rules 1 and 2 by the summary are free: the reading the list is
+drawn from carries the reviewers and the last activity. Only a change those name
+nobody for is worked out further, and only on a selection, a "Copy ready for
+review" or a tool call — never on a refresh, never for every row: one
+`tracker.get({ refs, detail })` of at most 16 refs (`DETAIL_MOST`), which the host
+reads once per ref and keeps until the change moves, then one CODEOWNERS read and
+one `git log` per change in the project's folder. What was worked out is kept per
+ref and head (`enrich.ts`), so a second ask over the same heads asks nothing. No
+new credential: the host's reading, and the project's own files.
+
 ### One at a time in a tiny container, and the item menu
 
 Under three rows tall (108 pixels of list), or narrower than the tight fit

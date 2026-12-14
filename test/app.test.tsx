@@ -910,6 +910,8 @@ describe('the filters the header holds', () => {
       'Updated in 1 h 0',
       'Updated in 6 h 0',
       'Updated today 0',
+      'Drafts 0',
+      'Not drafts 8',
     ])
     /* Eight issues, two of them closed, as the shared facets. The number is in
        the words because the protocol has no count field. And nothing nobody
@@ -1823,11 +1825,12 @@ describe('the epics a selected reference is in', () => {
   const section = () => document.querySelector('[data-epics]')
   const rowsOf = () => [...document.querySelectorAll<HTMLElement>('[data-epic]')].map((one) => [one.dataset.epic, one.textContent])
 
-  test('nothing is asked until the menu opens, then epics.list once', async () => {
+  test('read with the reading, for the Space column (Jalez/kehikko#880), and again when the menu opens', async () => {
     const host = await mounted(['!3907'])
-    expect(host.calls('epics.list')).toHaveLength(0)
+    const before = host.calls('epics.list').length
+    expect(before).toBeGreaterThan(0)
     await open()
-    expect(host.calls('epics.list')).toHaveLength(1)
+    expect(host.calls('epics.list')).toHaveLength(before + 1)
   })
 
   test('a change named directly, and one through the issue it closes (closed), each with its epic and part', async () => {
@@ -2544,12 +2547,13 @@ describe('copy everything shown as a list, past what a selection holds', () => {
     expect((document.querySelector('[data-select-all]') as HTMLButtonElement).disabled).toBe(true)
     const button = document.querySelector('[data-copy-shown]') as HTMLButtonElement
     expect(button.getAttribute('aria-label')).toBe('Copy all 40 shown as a list')
-    /* Nothing asked before the press: the page reads the spaces on it. */
-    expect(host.calls('epics.list')).toHaveLength(0)
+    /* The spaces were read with the reading, for the Space column (Jalez/kehikko#880): the press copies at once. */
+    const before = host.calls('epics.list').length
+    expect(before).toBeGreaterThan(0)
     act(() => button.click())
     await settle()
     await settle()
-    expect(host.calls('epics.list')).toHaveLength(1)
+    expect(host.calls('epics.list')).toHaveLength(before)
     expect(texts).toHaveLength(1)
     const lines = texts[0]!.split('\n')
     expect(lines[0]).toBe('### First ten')

@@ -137,6 +137,8 @@ function fromRow(
     ...(row.kind === 'issue' && row.state === 'closed' ? closersOf(row, merged) : {}),
     ...closingIn(row, standing),
     draft: row.draft === true,
+    ...((row.authorLogin ?? row.author) ? { author: (row.authorLogin ?? row.author)! } : {}),
+    ...(row.kind === 'change' && row.review ? { review: row.review } : {}),
     title: row.title,
     /* When it last moved, preferring the thing that ended it — merged, then
        closed, then updated — so a pull request merged last year does not sit

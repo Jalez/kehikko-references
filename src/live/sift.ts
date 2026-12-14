@@ -24,6 +24,7 @@ import {
 
 import { ASSIGNEE, REVIEWER, SPANS, activeAt, cutoffOf, rolesSaid, spanIn } from './only.ts'
 import type { Reference } from './reference.ts'
+import { draftsShown, isDraft, type Drafts } from './review.ts'
 import type { RoleRefs } from './roles.ts'
 
 /**
@@ -239,6 +240,11 @@ export interface Sifting {
   since: number | null
   /** What the role and time switches say, for the heading: `reviewer`, `updated in 6 h`. Empty when neither narrows. */
   only: readonly string[]
+  /**
+   * The Draft filter (Jalez/kehikko#880): `only` drafts, `none` (not drafts), or `both`, the default.
+   * The draft signal is `isDraft` in `review.ts`, the same one ready-for-review reads.
+   */
+  drafts?: Drafts
 }
 
 export const EVERYTHING: Sifting = {
@@ -252,6 +258,7 @@ export const EVERYTHING: Sifting = {
   mine: null,
   since: null,
   only: [],
+  drafts: 'both',
 }
 
 /**
@@ -311,6 +318,14 @@ export const FAILING = 'failing'
  * reads as nothing on, and which this module still reads as the pick.
  */
 export const PICKED = 'picked'
+
+/**
+ * The Draft filter's two switches in "Show only" (Jalez/kehikko#880): drafts only, not drafts. The
+ * four filter groups are spent, and a three-way choice whose middle is "both" is two switches: one on
+ * narrows, neither or both on is both, as the role switches already read.
+ */
+export const DRAFT_ONLY = 'drafts'
+export const NOT_DRAFT = 'not-drafts'
 export { ASSIGNEE, REVIEWER }
 
 /**
@@ -332,7 +347,8 @@ export function narrowing(sifting: Sifting): boolean {
     sifting.scope !== null ||
     sifting.picked !== null ||
     sifting.mine !== null ||
-    sifting.since !== null
+    sifting.since !== null ||
+    (sifting.drafts ?? 'both') !== 'both'
   )
 }
 
@@ -524,6 +540,9 @@ export function offer(
           ]
         : []),
       ...SPANS.map((one) => ({ id: one.id, label: `${one.label} ${since(cutoffOf(one.span, now))}` })),
+      /* Offered whole, like the rest of this group: a switch on and then dropped would switch itself off. */
+      { id: DRAFT_ONLY, label: `Drafts ${rows.filter(isDraft).length}` },
+      { id: NOT_DRAFT, label: `Not drafts ${rows.filter((row) => !isDraft(row)).length}` },
     ],
   }
 
@@ -572,7 +591,7 @@ function termsOf(query: string): string[] {
  * Several spans switched on are the widest of them (any is enough); a typed span narrows on top of
  * them, as every group narrows on top of the others.
  */
-function onlyOf(on: ReadonlySet<string>, query: string, roles: RoleRefs | null, now: number): Pick<Sifting, 'mine' | 'since' | 'only'> {
+function onlyOf(on: ReadonlySet<string>, query: string, roles: RoleRefs | null, now: number): Pick<Sifting, 'mine' | 'since' | 'only' | 'drafts'> {
   const only: string[] = []
   const assignee = on.has(ASSIGNEE)
   const reviewer = on.has(REVIEWER)
@@ -593,7 +612,9 @@ function onlyOf(on: ReadonlySet<string>, query: string, roles: RoleRefs | null, 
     cutoffs.push(cutoffOf(typed.span, now))
     only.push(typed.said)
   }
-  return { mine, since: cutoffs.length ? Math.max(...cutoffs) : null, only }
+  const drafts: Drafts = on.has(DRAFT_ONLY) === on.has(NOT_DRAFT) ? 'both' : on.has(DRAFT_ONLY) ? 'only' : 'none'
+  if (drafts !== 'both') only.push(drafts === 'only' ? 'drafts' : 'not drafts')
+  return { mine, since: cutoffs.length ? Math.max(...cutoffs) : null, only, drafts }
 }
 
 /**
@@ -792,6 +813,7 @@ export function sift(rows: readonly Reference[], sifting: Sifting): Reference[] 
     if (picked && !picked.has(row.ref)) return false
     if (mine && !mine.has(row.ref)) return false
     if (since !== null && (activeAt(row) ?? -Infinity) < since) return false
+    if (!draftsShown(row, sifting.drafts ?? 'both')) return false
     return matches(row, terms)
   })
   /* The toggles through the facets module's own `sift`, so that "a row with no

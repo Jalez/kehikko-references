@@ -43,6 +43,9 @@ import {
 } from '@/view/absence.tsx'
 import { stacksOf } from '@/live/stack.ts'
 import { payloadFor, ReadingUrls, StackChoice, takesCopyKey, useCopyMany } from '@/view/copy-many.tsx'
+import { Enricher } from '@/live/enrich.ts'
+import { decorate, forReview, picked } from '@/live/for-review.ts'
+import { ownersReader } from '@/wire/owners.ts'
 import { Heading } from '@/view/heading.tsx'
 import { CopyShownButton, SelectAllButton, SelectionMenu, type CopyShown, type SelectAll } from '@/view/selection-menu.tsx'
 import { allShown } from '@/live/select-all.ts'
@@ -180,6 +183,7 @@ export function App() {
     openAddress,
     readEpics,
     goToEpic,
+    askDetail,
     inboxAct,
     ready,
     loading,
@@ -208,7 +212,7 @@ export function App() {
    * millisecond later had nothing left to restore. A memo cannot be a render
    * behind what it is made from, so that commit no longer exists.
    */
-  const rows = useMemo(() => {
+  const collected = useMemo(() => {
     if (sight.at !== 'read') return []
     /* Pinned here, before the first row with a face is drawn, so no picture is
        ever asked for outside the page's image policy. Once per page: a second
@@ -216,6 +220,24 @@ export function App() {
     pinImagePolicy(avatarHostsOfReading(sight.reading))
     return collect(sight.reading.rows)
   }, [sight])
+
+  /*
+   * The Space and Reviewer columns (Jalez/kehikko#880). The spaces are the last reading of them that
+   * answered, kept while a new one is out, so the column does not blink. The reviewer is the
+   * summary's rules for every change, and the rest (`enrich.ts`) for the rows selected or copied,
+   * never for every row on a refresh; `enriched` moves when a lazy answer lands.
+   */
+  const [spacesKept, setSpacesKept] = useState<EpicsReading | null>(null)
+  const [enriched, setEnriched] = useState(0)
+  const enricher = useMemo(
+    () => (where === 'hosted' ? new Enricher({ detail: askDetail, owners: ownersReader(projectPath) }) : null),
+    [where, askDetail, projectPath],
+  )
+  const rows = useMemo(
+    () => decorate(collected, where === 'hosted' ? spacesKept : null, enricher ? (row) => enricher.known(row) : undefined),
+    /* `enriched` is not read here: it is what says the enricher learned something. */
+    [collected, where, spacesKept, enricher, enriched],
+  )
 
   /**
    * The whole narrowing, which is entirely the host's now.
@@ -712,6 +734,7 @@ export function App() {
     void readEpics().then((answer) => {
       if (epicsAsked.current !== mine) return
       setEpicsRead(answer.ok ? { reading: answer.reading } : { why: answer.why })
+      if (answer.ok) setSpacesKept(answer.reading)
     })
   }, [readEpics])
   const inEpicsState = useMemo<EpicsState>(() => {
@@ -794,9 +817,38 @@ export function App() {
   /* The footer's "Copy list" hands the host its text before the press, so with the footer the host draws and nothing
      selected the spaces are read once per reading. The page's own button reads them on its press instead. */
   const readingAt = sight.at === 'read' ? sight.reading.at : null
+  /* And once per reading in any case, for the Space column (Jalez/kehikko#880): the host's own material, no tracker call. */
   useEffect(() => {
-    if (footing && where === 'hosted' && readingAt !== null && !anySelected) readEpicsNow()
+    if (where === 'hosted' && readingAt !== null && !(footing && anySelected)) readEpicsNow()
   }, [footing, where, readingAt, anySelected, readEpicsNow])
+
+  /* The selected changes' reviewers, worked out in full once per head (`enrich.ts` keeps them; this keeps what was asked). */
+  const askedFor = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    askedFor.current = new Set()
+  }, [readingAt])
+  useEffect(() => {
+    if (!enricher) return
+    const ask = selected.filter((row) => row.kind === 'change' && row.suggested === undefined && !askedFor.current.has(`${row.ref}@${row.lastPushAt ?? row.at}`))
+    if (!ask.length) return
+    for (const row of ask) askedFor.current.add(`${row.ref}@${row.lastPushAt ?? row.at}`)
+    let standing = true
+    void enricher.suggest(ask).then(() => standing && setEnriched((n) => n + 1))
+    return () => {
+      standing = false
+    }
+  }, [enricher, selected])
+
+  /* "Copy ready for review" (Jalez/kehikko#880): what the list shows, narrowed to ready, by space, with reviewers. */
+  const readyShown = useMemo(() => picked(shown, { filter: 'ready-for-review' }).rows.length, [shown])
+  const copyReady = useCallback(async (): Promise<Copied | null> => {
+    const list = forReview(shown, { filter: 'ready-for-review' }, where === 'hosted' ? spacesKept : null, enricher)
+    const ok = await copyPayloadLater(list.then((got) => got.payload))
+    if (enricher) setEnriched((n) => n + 1)
+    if (!ok) return null
+    const got = await list
+    return { count: got.rows.length, stacks: 0, plain: got.payload.plain }
+  }, [shown, where, spacesKept, enricher])
 
   footerPress.current = (item, value, carried) =>
     footerPressed(
@@ -1101,7 +1153,7 @@ export function App() {
         )}
       </div>
       {itemMenu.menu && (
-        <ItemMenu at={itemMenu.menu} rows={rows} shown={oneUp ? ordered : shown} onClose={itemMenu.close} onCopied={onMenuCopied} stack={withStack} onStack={setWithStack} />
+        <ItemMenu at={itemMenu.menu} rows={rows} shown={oneUp ? ordered : shown} onClose={itemMenu.close} onCopied={onMenuCopied} stack={withStack} onStack={setWithStack} ready={{ count: readyShown, copy: copyReady }} />
       )}
       {/*
         The table's heading, which is the only chrome left, and the module's footer:

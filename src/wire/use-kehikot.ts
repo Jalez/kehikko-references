@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { askReading, askRefresh, askTitles } from '@/live/ask.ts'
 import { untitled } from '@/live/title.ts'
-import { askEpics, type EpicsReading } from '@/live/epics.ts'
+import { askEpics, namedBy, type EpicsReading } from '@/live/epics.ts'
+import type { DetailAnswer } from '@/live/enrich.ts'
 import type { Sight } from '@/live/sight.ts'
 import { ORDER_ITEM } from '@/live/order.ts'
 import {
@@ -119,6 +120,8 @@ export interface Kehikot {
    * A batch Inbox act on the person's press (protocol 2.172.0): `inbox.adoptMany`, `inbox.untrackMany`, or the act's
    * `inbox.undo`. Asked at once, in the press, so the host sees it fresh. The answer as it came, or why there is none.
    */
+  /** `tracker.get({ refs, detail })` for the suggested reviewer (Jalez/kehikko#880); null when nothing answers. */
+  askDetail: (refs: readonly string[]) => Promise<DetailAnswer | null>
   inboxAct: (method: 'inbox.adoptMany' | 'inbox.untrackMany' | 'inbox.undo', params: Record<string, unknown>) => Promise<{ ok: true; data: unknown } | { ok: false; why: string }>
   /**
    * Hand a web address to the canvas (`address.open`, protocol 2.16.0), or
@@ -925,6 +928,17 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
     }
   }, [])
 
+  /* The suggested reviewer's detail question (Jalez/kehikko#880, `live/enrich.ts`): a few refs, on a selection or a copy. */
+  const askDetail = useCallback<Kehikot['askDetail']>(async (refs) => {
+    const current = live.current()
+    if (!current || !refs.length) return null
+    try {
+      return (await current.request('tracker.get', { refs: [...refs], detail: 'detail' })) as DetailAnswer
+    } catch {
+      return null
+    }
+  }, [])
+
   const inboxAct = useCallback<Kehikot['inboxAct']>(async (method, params) => {
     const current = live.current()
     if (!current) return { ok: false, why: 'Nothing is framing this page.' }
@@ -940,6 +954,7 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
       sight,
       readEpics,
       goToEpic,
+      askDetail,
       inboxAct,
       openAddress,
       where,
@@ -975,6 +990,7 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
       sight,
       readEpics,
       goToEpic,
+      askDetail,
       inboxAct,
       openAddress,
       where,
@@ -1017,41 +1033,9 @@ function same(one: readonly string[], other: readonly string[]): boolean {
   return one.length === other.length && one.every((value, at) => value === other[at])
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/**
- * The refs an epic names, out of what `steps.list` and `epic.get` answered.
- *
- * Read leniently: `epic.get` is the host's own material, which the protocol
- * gives no schema, and `steps.list` from a host before 2.21.0 had none either.
- * What is taken: every string in every step's `refs` and `related`, from either
- * answer, and the epic's `umbrella`. From 2.21.0 `steps.list` is every steps
- * provider's plan (`stepsListResult`), where a ref that is named beside a step
- * without delivering it (prior art, related work) is in `related` rather than
- * `refs` — and it was in a journey step's `refs` before, so it is taken from
- * there too. In the order they were found and once each; anything that is not
- * a non-empty string is not a ref and is skipped.
- */
-export function namedBy(steps: unknown, epic: unknown): string[] {
-  const out = new Set<string>()
-  const take = (value: unknown) => {
-    if (typeof value === 'string' && value) out.add(value)
-  }
-  const fromSteps = (list: unknown) => {
-    if (!Array.isArray(list)) return
-    for (const step of list) {
-      if (!isObject(step)) continue
-      if (Array.isArray(step.refs)) step.refs.forEach(take)
-      if (Array.isArray(step.related)) step.related.forEach(take)
-    }
-  }
-  if (isObject(steps)) fromSteps(steps.steps)
-  if (isObject(epic)) {
-    take(epic.umbrella)
-    fromSteps(epic.steps)
-  }
-  return [...out]
-}
+/** Moved to `live/epics.ts` so the server's `list_for_review` reads an epic by the same rule; kept here for its importers. */
+export { namedBy }
 
 /**
  * What the picked-out containers are showing, as one list, or `null` when no
