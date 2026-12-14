@@ -50,6 +50,9 @@ const CASES = [
   { name: 'select-all', narrowOnly: false, query: '&case=select-all', expect: ['gh#1401', 'gh#1408'], shows: '[data-copy-shown]' },
   { name: 'shown-menu', narrowOnly: false, query: '&case=select-all', expect: ['gh#1401', 'gh#1408'], open: '[data-shown-menu]', shows: '[data-move-to="pages/permissions"]' },
   { name: 'selected-menu', narrowOnly: false, query: '&case=selected-menu', expect: ['gh#1401', 'gh#1408'], open: '[data-selection-menu] button', shows: '[data-item="list"]' },
+  /* "Show only: Ready for review" with the Space and Suggested reviewer columns (Jalez/kehikko#880): drawn at full
+     width, folded away (into the row's tooltip) at 380, 280 and 200. */
+  { name: 'review', narrowOnly: false, query: '&case=review', expect: ['gh#1401', 'gh#1412', 'gh#1420'], wide: ['[data-cell="space"]', '[data-cell="reviewer"]'] },
   { name: 'tooltip', narrowOnly: true, focus: 'li[data-ref] button:not([role="checkbox"])' },
 ]
 
@@ -118,6 +121,15 @@ try {
           const box = await tab.locator(shot.shows).first().boundingBox()
           if (!box || box.width < 8) wrong.push(`${where}: ${shot.shows} is not drawn`)
           else if (box.x < 0 || box.x + box.width > width + 0.5) wrong.push(`${where}: ${shot.shows} is not inside the window`)
+        }
+        /* Columns that are drawn at full width and fold away in a narrow container. */
+        for (const cell of shot.wide ?? []) {
+          /* Counted first: a column folded away is not in the page at all, and a bounding box would wait for it. */
+          const box = (await tab.locator(cell).count()) ? await tab.locator(cell).first().boundingBox() : null
+          const drawn = Boolean(box && box.width >= 8)
+          if (!narrow && width >= 1000 && !drawn) wrong.push(`${where}: ${cell} is not drawn at full width`)
+          if (narrow && drawn) wrong.push(`${where}: ${cell} is drawn in a narrow container`)
+          if (drawn && box && (box.x < 0 || box.x + box.width > width + 0.5)) wrong.push(`${where}: ${cell} is not inside the window`)
         }
         if (shot.focus) {
           const button = tab.locator(shot.focus).first()

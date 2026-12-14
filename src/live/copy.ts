@@ -90,6 +90,8 @@ export interface CopyOptions {
   urls?: ReadonlyMap<string, string>
   /** The project's spaces, for a copy as a list by space (`list-copy.ts`); null or absent: no headings. */
   spaces?: EpicsReading | null
+  /** The person's own line above a copy as a list (Jalez/kehikko#880); empty or absent: none. */
+  heading?: string | null
 }
 
 /** The ref → URL lookup a copy links its stack members from: every row of the reading that has one. */

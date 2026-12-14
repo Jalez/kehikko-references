@@ -271,6 +271,7 @@ describe('reading back what the host chose', () => {
       held: ['gh#41'],
       mine: null,
       since: null,
+      ready: false,
       only: [],
     })
   })

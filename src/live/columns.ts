@@ -8,7 +8,7 @@ import { fitLook, rowFit, type FitLook, type RowFit } from './fit.ts'
  * Every row of a list is drawn on the same columns, at the same x, whatever the
  * reading holds for it:
  *
- *     checkbox · identifier · title · activity · labels · date · role · people · relation · markers · copy
+ *     checkbox · identifier · title · activity · labels · date · role · people · space · reviewer · relation · markers · copy
  *
  * The layout is worked out ONCE per list, from the list's own width and from
  * what its rows need between them, and handed to every row. Nothing a single
@@ -32,7 +32,7 @@ import { fitLook, rowFit, type FitLook, type RowFit } from './fit.ts'
  *
  * A text column is drawn only while the title keeps {@link titleKeeps} beside
  * it. They are given up in the reverse of {@link KEPT}: labels, date, role,
- * activity, people, and the relation last. Each is still in the row's tooltip.
+ * activity, space, the suggested reviewer, people, and the relation last. Each is still in the row's tooltip.
  * A column NO row of the list has anything for takes no room: there is nothing
  * there to line up.
  *
@@ -72,14 +72,14 @@ export const TITLE_HIDDEN_UNDER = '@max-[24rem]/list:sr-only'
 export const LIST_CONTAINER = '@container/list'
 
 /** The text columns between the title and the marks, kept longest first. */
-export const KEPT = ['relation', 'people', 'activity', 'role', 'day', 'labels'] as const
+export const KEPT = ['relation', 'people', 'reviewer', 'space', 'activity', 'role', 'day', 'labels'] as const
 export type TextColumn = (typeof KEPT)[number]
 
 /** Each text column's width, in CSS pixels. */
-export const TEXT_WIDTH: Record<TextColumn, number> = { relation: 128, people: 112, activity: 176, role: 112, day: 80, labels: 144 }
+export const TEXT_WIDTH: Record<TextColumn, number> = { relation: 128, people: 112, reviewer: 112, space: 128, activity: 176, role: 112, day: 80, labels: 144 }
 
 /** The text columns inside the row's button, in the order they are drawn. The relation is a cell of its own after it. */
-export const IN_BUTTON = ['activity', 'labels', 'day', 'role', 'people'] as const
+export const IN_BUTTON = ['activity', 'labels', 'day', 'role', 'people', 'space', 'reviewer'] as const
 
 /** What the title is owed, in CSS pixels. */
 export const TITLE = {
@@ -141,6 +141,9 @@ export function needsOf(rows: readonly Reference[]): Needs {
     if (row.myRoles?.length) has.add('role')
     if (row.at) has.add('day')
     if (row.labels.length) has.add('labels')
+    /* Jalez/kehikko#880: the space once the spaces are read, and the suggested reviewer once worked out. */
+    if (row.spaces?.length) has.add('space')
+    if (row.suggested) has.add('reviewer')
   }
   return needs
 }

@@ -8,11 +8,14 @@ import { collect } from '@/live/collect.ts'
 import { copiedSaid, copyPayloadLater, selectedInOrder, urlsOf, type Copied } from '@/live/copy.ts'
 import { filedAt, hasNewActivity, isUnseen, markSeen, oneUpFits, oneUpOrder, positionSaid, seenOf, type SeenBook } from '@/live/one-up.ts'
 import { avatarHostsOfReading, pinImagePolicy } from '@/live/faces.ts'
-import { reading, writing, type QuietBook } from '@/live/keep.ts'
+import { HEADING_MOST, reading, writing, type QuietBook } from '@/live/keep.ts'
 import { closing, shownTroubles, stillFailing, troubleSaid } from '@/live/trouble.ts'
 import { failingRefs } from '@/live/pipeline.ts'
 import { roleRefs } from '@/live/roles.ts'
 import { epicsFor, type EpicsReading, type EpicsState } from '@/live/epics.ts'
+import { spacesOf } from '@/live/list-copy.ts'
+import { useSuggestions } from '@/wire/use-suggestions.ts'
+import { footerDraws } from 'kehikot-module-protocol'
 import { withContributions } from '@/live/ties.ts'
 import { LOADING_REFERENCES, drawnOf } from '@/live/drawn.ts'
 import { declaresFooter, footerItems, footerPressed } from '@/live/footer.ts'
@@ -180,11 +183,14 @@ export function App() {
     openAddress,
     readEpics,
     goToEpic,
+    askDetail,
+    footerKinds,
     inboxAct,
     ready,
     loading,
-  } = useKehikot(ID, onGoto, ({ item, value, place, carried }) => {
-    if (place === 'footer') return footerPress.current(item, value, carried)
+  } = useKehikot(ID, onGoto, ({ item, value, place, carried, text }) => {
+    /* A field's press (the list heading) carries what was typed as `text`. */
+    if (place === 'footer') return footerPress.current(item, value === undefined ? text : value, carried)
     const asked = orderPressed(item, value)
     if (!asked) return `Nothing here sorts by ${String(value)}.`
     setOrdering(asked)
@@ -499,6 +505,8 @@ export function App() {
   const [withStack, setWithStack] = useState(false)
   /* The read-failure notices closed in each space, by its instance key (`live/trouble.ts`), kept with the order. */
   const [quietBook, setQuietBook] = useState<QuietBook>({})
+  /* The person's line above a copied list (#880), typed into the footer's List heading; kept with the order. */
+  const [heading, setHeading] = useState('')
 
   useEffect(() => {
     /* `undefined` is "no greeting yet", and it is the whole reason `kept` has
@@ -519,6 +527,7 @@ export function App() {
     setSeenBook(remembered.seen ?? {})
     setWithStack(remembered.stack === true)
     setQuietBook(remembered.quiet ?? {})
+    setHeading(remembered.heading ?? '')
   }, [kept])
 
   /**
@@ -539,7 +548,7 @@ export function App() {
    */
   useEffect(() => {
     if (restored.current === undefined) return
-    const now = writing({ ordering, seen: seenBook, stack: withStack, quiet: quietBook })
+    const now = writing({ ordering, seen: seenBook, stack: withStack, quiet: quietBook, heading })
     /* Nothing is sent when the settings are still exactly what the host handed
        back. Restoring them sets state, which runs this effect, which would
        otherwise write the same string back on every single load — a call whose
@@ -548,7 +557,7 @@ export function App() {
     if (now === restored.current) return
     restored.current = now
     keep(now, 400)
-  }, [ordering, seenBook, withStack, quietBook, keep])
+  }, [ordering, seenBook, withStack, quietBook, heading, keep])
 
   /**
    * The plain click: this row becomes the whole selection.
@@ -604,7 +613,24 @@ export function App() {
      work for none of the result. Neither step can change what the other decides
      — a filter does not care about position and an order does not remove
      anything — so the cheaper arrangement is simply the right one. */
-  const shown = useMemo(() => order(sift(rows, sifting), ordering), [rows, sifting, ordering])
+  const sifted = useMemo(() => order(sift(rows, sifting), ordering), [rows, sifting, ordering])
+
+  /* The spaces each row is in (#880), from the last reading of the project's spaces: the Space column and
+     "Copy list"'s headings read the same one. Kept from one reading to the next, so the column does not blink. */
+  const [spaceReading, setSpaceReading] = useState<EpicsReading | null>(null)
+  /* Who to ask to review each change shown (#880): the summary at once, the rest lazily (`use-suggestions.ts`). */
+  const readingStamp = sight.at === 'read' ? sight.reading.at : null
+  const suggestionOf = useSuggestions(sifted, { enabled: where === 'hosted' && Boolean(projectPath), readingAt: readingStamp, askDetail, project: projectPath ?? null })
+  /* The rows drawn and copied: as sifted, with their space and suggested reviewer once known. */
+  const shown = useMemo(
+    () =>
+      sifted.map((row) => {
+        const suggested = suggestionOf(row)
+        if (!spaceReading && suggested === undefined) return row
+        return { ...row, ...(spaceReading ? { spaces: spacesOf(row, spaceReading) } : {}), ...(suggested !== undefined ? { suggested } : {}) }
+      }),
+    [sifted, spaceReading, suggestionOf],
+  )
 
   /* What the parts focus is doing to that list — which parts, and how many
      rows the rest of the narrowing would have drawn — or `null` when no part
@@ -710,6 +736,7 @@ export function App() {
     const mine = (epicsAsked.current += 1)
     setEpicsRead(null)
     void readEpics().then((answer) => {
+      if (answer.ok) setSpaceReading(answer.reading)
       if (epicsAsked.current !== mine) return
       setEpicsRead(answer.ok ? { reading: answer.reading } : { why: answer.why })
     })
@@ -721,18 +748,18 @@ export function App() {
   }, [epicsRead, selected, rows])
   /* The spaces a copy as a list is headed by: the same reading, when it has arrived; none outside a host. */
   const spaces = where === 'hosted' && epicsRead && 'reading' in epicsRead ? epicsRead.reading : null
-  const { copied, copy, noteCopied } = useCopyMany(selected, withStack, readingUrls, spaces)
+  const { copied, copy, noteCopied } = useCopyMany(selected, withStack, readingUrls, spaces, heading)
   /* "Copy all shown as a list": the whole filtered list, not held to the selection's cap (#792). */
-  const { copied: shownCopied, copy: copyShownNow, noteCopied: noteShownCopied } = useCopyMany(shown, false, readingUrls, spaces)
+  const { copied: shownCopied, copy: copyShownNow, noteCopied: noteShownCopied } = useCopyMany(shown, false, readingUrls, spaces, heading)
   /* On the page's own press: with the spaces in hand, at once; otherwise the clipboard is given the list as a promise
      in this press (`copyPayloadLater`) and the spaces are asked for while it waits. */
   const copyShownList = useCallback(async () => {
     if (where !== 'hosted' || spaces) return copyShownNow('list')
-    const later = readEpics().then((answer) => payloadFor('list', shown, { spaces: answer.ok ? answer.reading : null }))
+    const later = readEpics().then((answer) => payloadFor('list', shown, { spaces: answer.ok ? answer.reading : null, heading }))
     const ok = await copyPayloadLater(later)
     if (ok) noteShownCopied('list')
     return ok
-  }, [where, spaces, copyShownNow, readEpics, shown, noteShownCopied])
+  }, [where, spaces, copyShownNow, readEpics, shown, noteShownCopied, heading])
   const copyShown = useMemo<CopyShown | null>(
     () =>
       shown.length > selected.length
@@ -797,6 +824,12 @@ export function App() {
   useEffect(() => {
     if (footing && where === 'hosted' && readingAt !== null && !anySelected) readEpicsNow()
   }, [footing, where, readingAt, anySelected, readEpicsNow])
+  /* The Space column (#880) needs the spaces whatever is open or selected: read once per reading, and kept
+     (`spaceReading`) until the next one lands. Host questions only, no tracker call. */
+  useEffect(() => {
+    if (where === 'hosted' && readingAt !== null && !(footing && !anySelected)) readEpicsNow()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [where, readingAt])
 
   footerPress.current = (item, value, carried) =>
     footerPressed(
@@ -814,6 +847,7 @@ export function App() {
         },
         untrack: () => batch?.onUntrack(),
         retry: refresh,
+        setHeading: (typed) => setHeading(typed.replace(/\s+/g, ' ').trim().slice(0, HEADING_MOST)),
         closeTroubles: () => closeTroubles(troubled),
         goToEpic,
       },
@@ -933,7 +967,7 @@ export function App() {
             withStack,
             linked: payloadFor('linked', selected, { stack: withStack, urls: readingUrls }),
             ids: payloadFor('ids', selected, { stack: withStack, urls: readingUrls }),
-            list: payloadFor('list', selected, { spaces }),
+            list: payloadFor('list', selected, { spaces, heading }),
             listReading: where === 'hosted' && inEpicsState.state === 'reading',
             urls: selected.flatMap((row) => (row.url ? [row.url] : [])),
           }
@@ -944,12 +978,13 @@ export function App() {
         trouble: troubleNow,
         selectAll: selectAll ? { shown: selectAll.shown, refused: selectAll.refused } : null,
         copyShown: copyShown
-          ? { shown: copyShown.shown, copied: shownCopied, list: copyShown.ready ? payloadFor('list', shown, { spaces }) : null }
+          ? { shown: copyShown.shown, copied: shownCopied, list: copyShown.ready ? payloadFor('list', shown, { spaces, heading }) : null }
           : null,
         batch: batch ? { noun: batch.noun, spaces: batch.spaces } : null,
+        heading: footerDraws({ footer: drawsFooter, footerKinds }, 'input') ? { value: heading } : null,
       },
     )
-  }, [troubleNow, listed, sight, shown.length, rows.length, sifting.scope, sifting.only, fresh.size, selected, selectedStacked, withStack, readingUrls, spaces, copied, where, inEpicsState, oneUp, ordered.length, oneUpAt.at, menuSaid, selectAll, copyShown, shownCopied, shown, batch])
+  }, [heading, drawsFooter, footerKinds, troubleNow, listed, sight, shown.length, rows.length, sifting.scope, sifting.only, fresh.size, selected, selectedStacked, withStack, readingUrls, spaces, copied, where, inEpicsState, oneUp, ordered.length, oneUpAt.at, menuSaid, selectAll, copyShown, shownCopied, shown, batch])
   useEffect(() => {
     if (footing) footer(footerNow)
   }, [footing, footerNow, footer])

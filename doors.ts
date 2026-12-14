@@ -1,6 +1,8 @@
-import { establishBuild, type Reply } from 'kehikot-module-protocol/serve'
+import { establishBuild, resolveDoorProject, type HostHasProjectOptions, type Reply } from 'kehikot-module-protocol/serve'
 
 import { ID, MANIFEST, VERSION } from './manifest.ts'
+import { hintItemsOf, hintsFor, git, type Git } from './server/hints.ts'
+import { LIST_FOR_REVIEW, listForReview, reviewTool } from './server/review.ts'
 
 /**
  * Every door this app answers on that is not the page itself.
@@ -24,8 +26,13 @@ import { ID, MANIFEST, VERSION } from './manifest.ts'
  *
  * ## No ticket
  *
- * A ticket fences writes, and this app has no door that writes: the only thing
- * `answer()` answers is the health check. So the page is printed without one.
+ * A ticket fences writes, and this app has no door that writes. Beside the
+ * health check it answers two reads (Jalez/kehikko#880): `/mcp`, whose one tool
+ * `list_for_review` asks the host from this server, and `/api/review-hints`,
+ * which the page asks for CODEOWNERS and commit history of the changes it shows
+ * — read off the project's checkout, for a project the host vouches for. The
+ * protocol's doors refuse a page on another origin for both. So the page is
+ * printed without a ticket.
  *
  * ## The door that is gone
  *
@@ -92,7 +99,50 @@ export type { Reply }
  * which is how the page, its modules and the hot-reload socket all keep working
  * through the same middleware stack.
  */
-export async function answer(method: string, path: string, _query: URLSearchParams): Promise<Reply | null> {
+/** How the doors ask the host and run `git`. Tests replace both. */
+export const DEPS: { options: HostHasProjectOptions; git: Git; waitMs?: number } = { options: {}, git }
+
+interface Rpc {
+  id?: number | string
+  method?: string
+  params?: { name?: string; arguments?: Record<string, unknown> }
+}
+
+/** The MCP door: one read-only tool. A refusal is an answer the agent reads (`isError`), not a transport failure. */
+async function mcp(rpc: Rpc, query: URLSearchParams): Promise<Reply> {
+  const reply = (result: unknown): Reply => ({ status: 200, body: { jsonrpc: '2.0', id: rpc.id ?? null, result } })
+  if (rpc.method === 'initialize') {
+    return reply({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: ID, version: VERSION }, instructions: MANIFEST.mcp?.about ?? '' })
+  }
+  if (typeof rpc.method === 'string' && rpc.method.startsWith('notifications/')) return { status: 202, body: null }
+  if (rpc.method === 'tools/list') return reply({ tools: [reviewTool()] })
+  if (rpc.method === 'tools/call') {
+    const name = String(rpc.params?.name ?? '')
+    if (name !== LIST_FOR_REVIEW) return reply({ content: [{ type: 'text', text: `There is no tool "${name.slice(0, 60)}" here. This door has ${LIST_FOR_REVIEW}.` }], isError: true })
+    try {
+      const said = await listForReview(rpc.params?.arguments ?? {}, query, { module: ID, ...DEPS })
+      return reply({ content: [...(said.markdown ? [{ type: 'text', text: said.markdown }] : []), { type: 'text', text: said.note }] })
+    } catch (error) {
+      return reply({ content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }], isError: true })
+    }
+  }
+  return { status: 404, body: { jsonrpc: '2.0', id: rpc.id ?? null, error: { code: -32601, message: String(rpc.method).slice(0, 80) } } }
+}
+
+export async function answer(method: string, path: string, query: URLSearchParams, body: Record<string, unknown> | null = null): Promise<Reply | null> {
+  if (path === '/mcp') {
+    if (method !== 'POST') return { status: 405, body: { ok: false, error: 'The MCP door takes POST.' } }
+    if (!body || typeof body.method !== 'string') return { status: 400, body: { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'not a request' } } }
+    return mcp(body as Rpc, query)
+  }
+  /* The page's question for the suggested reviewer's last two rungs: CODEOWNERS and committers, off the checkout. */
+  if (path === '/api/review-hints') {
+    if (method !== 'POST') return { status: 405, body: { ok: false, error: 'This door takes POST.' } }
+    const project = await resolveDoorProject(typeof body?.project === 'string' ? body.project : '', DEPS.options)
+    if (!project.ok) return { status: 400, body: { ok: false, error: project.why } }
+    return { status: 200, body: { ok: true, hints: await hintsFor(project.path, hintItemsOf(body?.items), DEPS.git) } }
+  }
+  if (path.startsWith('/api/')) return { status: 404, body: { ok: false, error: 'Not here.' } }
   /* `/health` is kept beside `/healthz` because this app answered on it for its
      whole life and something on somebody's machine is watching it. Two
      spellings of a liveness check cost nothing; a monitor that starts reporting

@@ -1,5 +1,6 @@
 import { destination, escapeHtml, markdownRef, type Copyable, type Payload } from './copy.ts'
-import type { EpicsReading } from './epics.ts'
+import type { EpicReach, EpicsReading } from './epics.ts'
+import { suggestedSaid, type Suggestion } from './reviewer.ts'
 
 /**
  * "Copy as a list, by space" (Jalez/kehikko#792): the selected references as a
@@ -27,6 +28,14 @@ import type { EpicsReading } from './epics.ts'
  *
  * Titles and space names are text: nothing in them is turned into markup here,
  * and in the html they are escaped. The links are the only thing this formats.
+ *
+ * ## The suggested reviewer, and a heading (Jalez/kehikko#880)
+ *
+ * A line ends `(suggested: @mona)` when the row has a suggested reviewer
+ * (`reviewer.ts`), so the list is the one a person posts to ask for reviews.
+ * Above the spaces the copy may carry one heading line of the person's own
+ * words (`heading`): a plain line, said as typed, kept on one line. Without
+ * one the list starts at its first space.
  */
 
 /** What a line needs: the copy's own fields, the tracker, and the ties a space is reached through. */
@@ -34,6 +43,35 @@ export interface Listed extends Copyable {
   origin?: 'github' | 'gitlab'
   partOf?: readonly string[]
   closes?: readonly string[]
+  /** Who to ask to review it, said at the end of its line. */
+  suggested?: Pick<Suggestion, 'who' | 'login'> | null
+}
+
+/** Whether an epic names the row, by the rule above: the row itself, or an issue it closes or is part of. */
+function names(epic: EpicReach, row: Pick<Listed, 'ref' | 'partOf' | 'closes'>): string[] {
+  const named = new Set(epic.refs)
+  return [row.ref, ...(row.partOf ?? []), ...(row.closes ?? [])].filter((one) => named.has(one))
+}
+
+/** The title a space is listed under: its title on one line, or its slug. */
+export const spaceTitle = (epic: Pick<EpicReach, 'title' | 'slug'>) => epic.title.replace(/\s+/g, ' ').trim() || epic.slug
+
+/**
+ * The spaces one row is in, in the project's order, each with the headings of its parts that name it: what the
+ * Space column says. `[]` for a row in none.
+ */
+export function spacesOf(row: Pick<Listed, 'ref' | 'partOf' | 'closes'>, reading: EpicsReading): { title: string; parts: string[] }[] {
+  return reading.epics.flatMap((epic) => {
+    const hit = names(epic, row)
+    if (!hit.length) return []
+    const parts = epic.parts.filter((part) => part.heading && hit.some((one) => part.refs.includes(one))).map((part) => part.heading.replace(/\s+/g, ' ').trim())
+    return [{ title: spaceTitle(epic), parts: [...new Set(parts)] }]
+  })
+}
+
+/** The person's heading as one plain line, or '' for none. */
+export function headingLine(heading: string | null | undefined): string {
+  return (heading ?? '').replace(/\s+/g, ' ').trim()
 }
 
 /** One heading and its lines. `title` is null for a list with no headings. */
@@ -58,11 +96,10 @@ export function groupBySpace<Row extends Listed>(rows: readonly Row[], reading: 
   const placed = new Set<string>()
   const groups: Group<Row>[] = []
   for (const epic of reading.epics) {
-    const named = new Set(epic.refs)
-    const inIt = rows.filter((row) => [row.ref, ...(row.partOf ?? []), ...(row.closes ?? [])].some((one) => named.has(one)))
+    const inIt = rows.filter((row) => names(epic, row).length > 0)
     if (!inIt.length) continue
     for (const row of inIt) placed.add(row.ref)
-    groups.push({ title: epic.title.replace(/\s+/g, ' ').trim() || epic.slug, rows: inIt })
+    groups.push({ title: spaceTitle(epic), rows: inIt })
   }
   const rest = rows.filter((row) => !placed.has(row.ref))
   if (rest.length) groups.push({ title: NO_SPACE, rows: rest })
@@ -75,13 +112,22 @@ function lineOf(row: Listed): Payload {
   const title = row.title.replace(/\s+/g, ' ').trim()
   const plain = row.url ? `[${markdownRef(ref)}](${destination(row.url)})` : ref
   const html = row.url ? `<a href="${escapeHtml(row.url)}">${escapeHtml(ref)}</a>` : escapeHtml(ref)
-  return { plain: title ? `${plain} ${title}` : plain, html: title ? `${html} ${escapeHtml(title)}` : html }
+  const who = row.suggested ? ` (suggested: ${suggestedSaid(row.suggested)})` : ''
+  return {
+    plain: `${title ? `${plain} ${title}` : plain}${who}`,
+    html: `${title ? `${html} ${escapeHtml(title)}` : html}${escapeHtml(who)}`,
+  }
 }
 
-/** The groups as Markdown and as html. */
-export function listPayload(groups: readonly Group[]): Payload {
+/** The groups as Markdown and as html, under the person's heading when there is one. */
+export function listPayload(groups: readonly Group[], heading?: string | null): Payload {
   const plain: string[] = []
   let html = ''
+  const top = headingLine(heading)
+  if (top) {
+    plain.push(top, '')
+    html += `<p>${escapeHtml(top)}</p>`
+  }
   for (const group of groups) {
     const lines = group.rows.map(lineOf)
     if (group.title !== null) {
@@ -94,7 +140,7 @@ export function listPayload(groups: readonly Group[]): Payload {
   return { plain: plain.join('\n').trim(), html }
 }
 
-/** The whole copy: `rows` grouped by `reading`'s spaces, in both formats. */
-export function listBySpace(rows: readonly Listed[], reading: EpicsReading | null): Payload {
-  return listPayload(groupBySpace(rows, reading))
+/** The whole copy: `rows` grouped by `reading`'s spaces, in both formats, under `heading` when given. */
+export function listBySpace(rows: readonly Listed[], reading: EpicsReading | null, heading?: string | null): Payload {
+  return listPayload(groupBySpace(rows, reading), heading)
 }

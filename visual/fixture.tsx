@@ -5,6 +5,9 @@ import '../src/index.css'
 import { collect } from '../src/live/collect.ts'
 import { roleRefs } from '../src/live/roles.ts'
 import { KEHIKKO, REVIEWER, sift, siftingOf } from '../src/live/sift.ts'
+import { READY } from '../src/live/only.ts'
+import { suggestReviewer } from '../src/live/reviewer.ts'
+import { spacesOf } from '../src/live/list-copy.ts'
 import { Heading } from '../src/view/heading.tsx'
 import { CopyShownButton, SelectAllButton, SelectionMenu } from '../src/view/selection-menu.tsx'
 import { ShownMenu, type Batch } from '../src/view/batch-menu.tsx'
@@ -23,6 +26,8 @@ import { row as base } from '../test/fixtures.ts'
  *   ?case=select-all     the same list with nothing selected: the heading's "Select all" (Jalez/kehikko#792).
  *   ?case=selected-menu  the same list with both rows selected and the selection menu in the heading, which
  *                        `shoot.mjs` opens to photograph "Copy as a list, by space".
+ *   ?case=review   "Show only: Ready for review" (Jalez/kehikko#880): the open changes that are not drafts nor waiting
+ *                  on their author, with the Space and Suggested reviewer columns filled as the page fills them.
  */
 
 const params = new URLSearchParams(location.search)
@@ -73,9 +78,29 @@ const all = collect([
   row('gh#1305', { state: 'closed', stateReason: 'NOT_PLANNED', title: 'Pages in two communities at once' }),
   row('gh#1311', { state: 'closed', title: 'Rename "space" to "area" in the sidebar' }),
   row('gh#87', { title: 'Short one' }),
+  ...(shot === 'review'
+    ? [
+        row('gh#1420', { ...pr, title: 'Offer a tool in one click from the catalog', reviewers: [{ login: 'nina', state: 'requested' }] }),
+        row('gh#1421', { ...pr, title: 'Waiting on its author', labels: ['waiting-on-author'] }),
+      ]
+    : []),
 ])
+/* The spaces of the review case, as the host's epics would name them. */
+const SPACES = {
+  open: null,
+  epics: [
+    { slug: 'pages', title: 'Pages in one tree', refs: ['gh#1392', 'gh#1412'], parts: [{ id: 'permissions', heading: 'Permissions', refs: ['gh#1412'] }] },
+    { slug: 'catalog', title: 'Tool & Skill Catalog', refs: ['gh#1420'], parts: [] },
+  ],
+}
+const reviewed = (rows: typeof all) =>
+  rows.map((one) => ({
+    ...one,
+    spaces: spacesOf(one, SPACES),
+    suggested: suggestReviewer(one, null, one.ref === 'gh#1412' ? { files: 4, owners: [{ owner: '@pages-team', files: 3 }] } : null),
+  }))
 const sifting = siftingOf({ [KEHIKKO]: [REVIEWER, 'updated-6h'] }, { roles: roleRefs(all), now: NOW })
-const rows = narrowed ? sift(all, sifting) : all
+const rows = narrowed ? sift(all, sifting) : shot === 'review' ? reviewed(sift(all, siftingOf({ [KEHIKKO]: [READY] }, { now: NOW }))) : all
 
 /* Move to a space, and Don't track, on all shown (#792): two spaces, one with a part whose name is long. */
 const batch: Batch = {

@@ -85,9 +85,10 @@ describe('the manifest a host reads', () => {
     expect(MANIFEST.declares.uses).not.toContain('content:report')
   })
 
-  test('asks for no old door to the same reading, and opens no door of its own', () => {
+  test('asks for no old door to the same reading; its own door is one read-only tool (#880)', () => {
     expect(MANIFEST.declares.uses).not.toContain('live:read')
-    expect(MANIFEST.mcp).toBeUndefined()
+    expect(MANIFEST.mcp?.url).toBe('/mcp')
+    expect(MANIFEST.mcp?.about).toContain('Read-only')
   })
 })
 

@@ -22,7 +22,8 @@ import {
   type Sighting,
 } from 'kehikot-module-protocol/facets'
 
-import { ASSIGNEE, REVIEWER, SPANS, activeAt, cutoffOf, rolesSaid, spanIn } from './only.ts'
+import { ASSIGNEE, READY, REVIEWER, SPANS, activeAt, cutoffOf, rolesSaid, spanIn } from './only.ts'
+import { readyForReview } from './ready.ts'
 import type { Reference } from './reference.ts'
 import type { RoleRefs } from './roles.ts'
 
@@ -237,7 +238,12 @@ export interface Sifting {
    * `only.ts`.
    */
   since: number | null
-  /** What the role and time switches say, for the heading: `reviewer`, `updated in 6 h`. Empty when neither narrows. */
+  /**
+   * The "Show only" group's `Ready for review` (Jalez/kehikko#880): only open changes that are not drafts and not
+   * waiting on their author (`ready.ts`).
+   */
+  ready: boolean
+  /** What the role, time and ready switches say, for the heading: `reviewer`, `updated in 6 h`. Empty when none narrows. */
   only: readonly string[]
 }
 
@@ -251,6 +257,7 @@ export const EVERYTHING: Sifting = {
   held: [],
   mine: null,
   since: null,
+  ready: false,
   only: [],
 }
 
@@ -523,6 +530,8 @@ export function offer(
             { id: REVIEWER, label: `I’m reviewer ${roles.reviewer.length}` },
           ]
         : []),
+      /* Whenever the reading holds a change: an open one that is not a draft nor waiting on its author. */
+      ...(rows.some((row) => row.kind === 'change') ? [{ id: READY, label: `Ready for review ${rows.filter(readyForReview).length}` }] : []),
       ...SPANS.map((one) => ({ id: one.id, label: `${one.label} ${since(cutoffOf(one.span, now))}` })),
     ],
   }
@@ -572,8 +581,10 @@ function termsOf(query: string): string[] {
  * Several spans switched on are the widest of them (any is enough); a typed span narrows on top of
  * them, as every group narrows on top of the others.
  */
-function onlyOf(on: ReadonlySet<string>, query: string, roles: RoleRefs | null, now: number): Pick<Sifting, 'mine' | 'since' | 'only'> {
+function onlyOf(on: ReadonlySet<string>, query: string, roles: RoleRefs | null, now: number): Pick<Sifting, 'mine' | 'since' | 'ready' | 'only'> {
   const only: string[] = []
+  const ready = on.has(READY)
+  if (ready) only.push('ready for review')
   const assignee = on.has(ASSIGNEE)
   const reviewer = on.has(REVIEWER)
   let mine: string[] | null = null
@@ -593,7 +604,7 @@ function onlyOf(on: ReadonlySet<string>, query: string, roles: RoleRefs | null, 
     cutoffs.push(cutoffOf(typed.span, now))
     only.push(typed.said)
   }
-  return { mine, since: cutoffs.length ? Math.max(...cutoffs) : null, only }
+  return { mine, since: cutoffs.length ? Math.max(...cutoffs) : null, ready, only }
 }
 
 /**
@@ -792,6 +803,7 @@ export function sift(rows: readonly Reference[], sifting: Sifting): Reference[] 
     if (picked && !picked.has(row.ref)) return false
     if (mine && !mine.has(row.ref)) return false
     if (since !== null && (activeAt(row) ?? -Infinity) < since) return false
+    if (sifting.ready && !readyForReview(row)) return false
     return matches(row, terms)
   })
   /* The toggles through the facets module's own `sift`, so that "a row with no

@@ -14,6 +14,7 @@ export const HELP = {
         'The issues and changes of the open project, from its GitHub and GitLab trackers, as Kehikot read them: state, title, labels, people, and when each last moved.',
         'By default only the epic’s own: the refs its steps name, and the changes that close or are part of them. With parts picked in the bar, only those parts’.',
         'Markers beside each row: where a change sits in a stack of changes, who holds it, and activity by somebody else. My role says what you are on it, such as Reviewer (asked) or Author.',
+        'Space says which space a reference is in, and Suggested reviewer who to ask to review a change: someone asked, someone who reviewed or commented, a code owner, or the most frequent committer to its files. Point at one for why.',
         'In a tiny container, one card at a time, unseen ones first; the footer says where you are, such as 3 / 12.',
       ],
     },
@@ -22,6 +23,7 @@ export const HELP = {
       points: [
         'Click a row to pick it, and the modules beside it follow: its checklist, its diff, a session about it. The checkbox adds or removes more; clicking the one picked row again clears it.',
         'Scope, in the header: This epic, Everything, Asked to review, or Mine, any role. Hide toggles open or closed issues and changes, and the query finds by words.',
+        'Show only, Ready for review: open changes that are not drafts and not waiting on their author. Copy list then copies them by space, each with its suggested reviewer, under the List heading you type in the footer.',
         'Sort by, in the View menu: Recent, Oldest, Number, State or Kind. The order is kept.',
         'The icon at the end of a row opens it on its tracker. The copy button copies its reference, linked, with its title; With stack adds the stack it is in.',
         'Right-click a row, or hold it, for the item menu: copy it, everything filtered, or everything related.',
@@ -31,7 +33,8 @@ export const HELP = {
     {
       title: 'What agents can do',
       points: [
-        'Issues & PRs has no tools of its own. An agent reads the same issues and changes through Kehikot, and sees what is picked on the kehikko.',
+        'An agent reads the same issues and changes through Kehikot, and sees what is picked on the kehikko.',
+        'list_for_review gives an agent the changes ready for review (or the ones it names) as the same Markdown list Copy list makes, by space, with suggested reviewers.',
         'An agent may press Sort by in the header; it changes only the order.',
       ],
     },
@@ -184,14 +187,17 @@ export const HELP = {
  * project's whole reading, without writing the stored choice
  * (`restsOnEverything`). `declares.scopes` says the same to a host before 2.29.0.
  *
- * ## No `mcp`, and that is a decision rather than an omission
+ * ## An MCP door after all, with one tool that reads
  *
- * A module may name its own MCP door, and most of the apps beside this one do,
- * because they hold something an agent would want to write. This one holds
- * nothing at all: it draws the host's reading of the trackers. An agent that
- * wants this material asks the host, which is where it lives; a second door
- * onto it would be a second answer to the same question, going stale on its
- * own schedule — which is the whole failure this module keeps removing.
+ * For a long time this had no `mcp`, on purpose: the module holds nothing, it
+ * draws the host's reading of the trackers, and an agent that wants rows asks
+ * the host. That still holds for rows. What an agent could not get from the
+ * host is what this module works out OVER them (Jalez/kehikko#880): which space
+ * each change is in, who to ask to review it, which are ready — the list a
+ * person posts to ask for reviews, which an agent otherwise builds with a
+ * dozen tracker calls. `list_for_review` answers that from the same host
+ * reading, asked from the server (`askHost`), so it is not a second copy going
+ * stale: it is the page's own computation, run where there is no page.
  *
  * ## `storage: true`, which this app used to be right to refuse
  *
@@ -404,11 +410,18 @@ export const MANIFEST: Manifest = manifestSchema.parse({
     'deciding what to work on, read the list rather than assuming the work is the one thing you were ' +
     'pointed at — very often a change is already open for it. Picking a row sets the canvas selection ' +
     'and other modules react to it, so select the reference you are working on and leave it selected ' +
-    'while you work.',
+    'while you work. To ask people for reviews, `list_for_review` gives the changes ready for review as a Markdown list by space, ' +
+    'each with a suggested reviewer: post that rather than building the list with tracker calls.',
   intro,
   /* "How to use" (protocol 2.52.0). */
   help: HELP,
   entry: '/',
+  /* One read-only tool (Jalez/kehikko#880): see "An MCP door after all" above and `server/review.ts`. */
+  mcp: {
+    url: '/mcp',
+    transport: 'http',
+    about: 'The changes of a project as a Markdown list to post when asking for reviews, by space, each with a suggested reviewer. Read-only.',
+  },
   /* What its content belongs to (protocol 2.29.0): one mode per scope, the default first. */
   modes: [
     { id: 'references', label: 'References', scope: 'epic', scopeSays: 'the references the open epic names, or what the picked containers show' },

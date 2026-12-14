@@ -9,6 +9,7 @@ import type { Reference } from '@/live/reference.ts'
 import type { AddressOpenResult } from 'kehikot-module-protocol'
 import { pipelineSaid } from '@/live/pipeline.ts'
 import { roleSaid } from '@/live/roles.ts'
+import { suggestedSaid, suggestionTip } from '@/live/reviewer.ts'
 import { relationCell, tieSaid } from '@/live/ties.ts'
 import { stackSentence } from '@/live/stack.ts'
 import { Markers } from './markers.tsx'
@@ -147,6 +148,9 @@ export function overview(row: Reference, now: number = Date.now()): string {
   parts.push(row.people.length ? row.people.join(', ') : 'nobody')
   const mine = roleSaid(row.myRoles)
   if (mine) parts.push(`my role: ${mine}`)
+  const space = spaceSaid(row)
+  if (space) parts.push(`space: ${space}`)
+  if (row.suggested) parts.push(suggestionTip(row.suggested))
   const tie = tieSaid(row)
   if (tie) parts.push(tie)
   if (row.stack) parts.push(stackSentence(row.stack, row.ref))
@@ -158,6 +162,11 @@ export function overview(row: Reference, now: number = Date.now()): string {
   const last = activitySaid(row, now)
   if (last) parts.push(`Last activity: ${last.full}`)
   return parts.join(' · ')
+}
+
+/** The spaces a row is in, in words: `Bundles › Tool packages · Catalog`. '' for none or not read. */
+export function spaceSaid(row: Pick<Reference, 'spaces'>): string {
+  return (row.spaces ?? []).map((space) => (space.parts.length ? `${space.title} › ${space.parts.join(', ')}` : space.title)).join(' · ')
 }
 
 /**
@@ -397,6 +406,20 @@ export function ReferenceRow({
                 gap in this page's reading; it is a thing about the tracker, and a
                 blank here would let it pass unnoticed. */}
             {row.people.length ? row.people.join(', ') : <span className="italic">nobody</span>}
+          </span>
+        )}
+
+        {/* Jalez/kehikko#880. The space it is in (the first, "+1" for more; all of them, with their parts, in the
+            cell's tooltip), and who to ask to review it, with why in the tooltip. Text, as the tracker and the
+            project wrote it. */}
+        {columns.has('space') && (
+          <span data-cell="space" title={spaceSaid(row) || undefined} className="truncate font-sans text-muted-foreground">
+            {row.spaces?.length ? `${row.spaces[0]!.title}${row.spaces.length > 1 ? ` +${row.spaces.length - 1}` : ''}` : null}
+          </span>
+        )}
+        {columns.has('reviewer') && (
+          <span data-cell="reviewer" title={row.suggested ? suggestionTip(row.suggested) : undefined} className="truncate font-sans text-foreground">
+            {row.suggested ? suggestedSaid(row.suggested) : null}
           </span>
         )}
       </button>

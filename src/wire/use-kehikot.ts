@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { askReading, askRefresh, askTitles } from '@/live/ask.ts'
 import { untitled } from '@/live/title.ts'
-import { askEpics, type EpicsReading } from '@/live/epics.ts'
+import { askEpics, namedBy, type EpicsReading } from '@/live/epics.ts'
 import type { Sight } from '@/live/sight.ts'
 import { ORDER_ITEM } from '@/live/order.ts'
 import {
@@ -115,6 +115,13 @@ export interface Kehikot {
   readEpics: () => Promise<{ ok: true; reading: EpicsReading } | { ok: false; why: string }>
   /** Ask the host to go to an epic (`view.goto { epic }`), on the person's press. Resolves whether it moved. */
   goToEpic: (slug: string) => Promise<boolean>
+  /**
+   * `tracker.get` with `detail` for these refs (Jalez/kehikko#880, the suggested reviewer): the rows as answered and
+   * the refs the host is still reading. Null when nothing frames the page or the host would not answer.
+   */
+  askDetail: (refs: string[]) => Promise<{ rows: unknown[]; pending: string[] } | null>
+  /** The footer kinds the host draws (`hello.footerKinds`, 2.46.0), or null: the 2.38.0 kinds. */
+  footerKinds: readonly string[] | null
   /**
    * A batch Inbox act on the person's press (protocol 2.172.0): `inbox.adoptMany`, `inbox.untrackMany`, or the act's
    * `inbox.undo`. Asked at once, in the press, so the host sees it fresh. The answer as it came, or why there is none.
@@ -823,6 +830,7 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
   const footer = host.footer
   const drawsFooter = host.where === 'hosted' ? host.drawsFooter : null
   const hostCarries = host.where === 'hosted' ? host.hostCarries : null
+  const footerKinds = host.where === 'hosted' ? host.footerKinds : null
   /* Only when the greeting said the host answers it: an older host keeps the plain link. */
   const handsAddresses = host.where === 'hosted' && host.answers?.includes('address.open') === true
   const hostOpenAddress = host.openAddress
@@ -914,6 +922,23 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
     if (!current) return Promise.resolve({ ok: false as const, why: 'Nothing is framing this page.' })
     return askEpics((method, params, options) => current.request(method, params, options), epicOn.current ?? null, namedBy)
   }, [])
+  const askDetail = useCallback<Kehikot['askDetail']>(async (refs) => {
+    const current = live.current()
+    if (!current || !refs.length) return null
+    try {
+      const answer = (await current.request('tracker.get', { refs, detail: 'detail' })) as { rows?: unknown; missing?: unknown } | null
+      const rows = Array.isArray(answer?.rows) ? answer.rows : []
+      const missing = Array.isArray(answer?.missing) ? answer.missing : []
+      const pending = missing.flatMap((one) =>
+        typeof one === 'object' && one !== null && (one as { reason?: unknown }).reason === 'pending' && typeof (one as { ref?: unknown }).ref === 'string'
+          ? [(one as { ref: string }).ref]
+          : [],
+      )
+      return { rows, pending }
+    } catch {
+      return null
+    }
+  }, [])
   const goToEpic = useCallback(async (slug: string) => {
     const current = live.current()
     if (!current) return false
@@ -940,6 +965,8 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
       sight,
       readEpics,
       goToEpic,
+      askDetail,
+      footerKinds,
       inboxAct,
       openAddress,
       where,
@@ -975,6 +1002,8 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
       sight,
       readEpics,
       goToEpic,
+      askDetail,
+      footerKinds,
       inboxAct,
       openAddress,
       where,
@@ -1017,41 +1046,8 @@ function same(one: readonly string[], other: readonly string[]): boolean {
   return one.length === other.length && one.every((value, at) => value === other[at])
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-
-/**
- * The refs an epic names, out of what `steps.list` and `epic.get` answered.
- *
- * Read leniently: `epic.get` is the host's own material, which the protocol
- * gives no schema, and `steps.list` from a host before 2.21.0 had none either.
- * What is taken: every string in every step's `refs` and `related`, from either
- * answer, and the epic's `umbrella`. From 2.21.0 `steps.list` is every steps
- * provider's plan (`stepsListResult`), where a ref that is named beside a step
- * without delivering it (prior art, related work) is in `related` rather than
- * `refs` — and it was in a journey step's `refs` before, so it is taken from
- * there too. In the order they were found and once each; anything that is not
- * a non-empty string is not a ref and is skipped.
- */
-export function namedBy(steps: unknown, epic: unknown): string[] {
-  const out = new Set<string>()
-  const take = (value: unknown) => {
-    if (typeof value === 'string' && value) out.add(value)
-  }
-  const fromSteps = (list: unknown) => {
-    if (!Array.isArray(list)) return
-    for (const step of list) {
-      if (!isObject(step)) continue
-      if (Array.isArray(step.refs)) step.refs.forEach(take)
-      if (Array.isArray(step.related)) step.related.forEach(take)
-    }
-  }
-  if (isObject(steps)) fromSteps(steps.steps)
-  if (isObject(epic)) {
-    take(epic.umbrella)
-    fromSteps(epic.steps)
-  }
-  return [...out]
-}
+/* `namedBy` lives in `live/epics.ts` now, so the module's server reads epics the same way; re-exported for the page. */
+export { namedBy }
 
 /**
  * What the picked-out containers are showing, as one list, or `null` when no

@@ -63,7 +63,7 @@ describe('the old record of what was told', () => {
 
   test('this module tells agents nothing any more: no door for it, no toggle', async () => {
     const { answer } = await import('../doors.ts')
-    expect(await answer('POST', '/api/tell', new URLSearchParams())).toBeNull()
+    expect((await answer('POST', '/api/tell', new URLSearchParams()))?.status).toBe(404)
     expect(JSON.stringify(MANIFEST)).not.toContain('Tell agents')
   })
 })

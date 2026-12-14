@@ -75,7 +75,9 @@ function stubDoor(answers: Record<string, Answer | 'hold'>, refresh: Answer | 'h
   const seen: { project: string | null }[] = []
   /* Other questions a case wants answered at once, by method; every other one waits for `host.answer`. */
   const also: Record<string, (params: Record<string, unknown>) => Answer> = {}
-  return { seen, reads: () => seen.length, answers, refresh, also }
+  /* The suggested reviewer's detail asks (#880), apart from the readings: the refs of each. */
+  const details: string[][] = []
+  return { seen, reads: () => seen.length, answers, refresh, also, details }
 }
 type Door = ReturnType<typeof stubDoor>
 
@@ -111,6 +113,12 @@ function stubHost(door: Door = stubDoor({})) {
       said.push(message)
       if (message.type !== MESSAGE.REQUEST) return
       const id = message.id as string
+      const params = (message.params ?? {}) as Record<string, unknown>
+      if (message.method === 'tracker.get' && params.detail === 'detail') {
+        door.details.push((params.refs as string[]) ?? [])
+        queueMicrotask(() => respond(id, { ok: true, data: { at: null, refreshing: false, sources: [], rows: [], missing: [] } }))
+        return
+      }
       if (message.method === 'tracker.get') {
         door.seen.push({ project: standing })
         const outcome = (standing && door.answers[standing]) || { ok: true, data: readingOf([], { sources: [] }) }
@@ -1823,11 +1831,11 @@ describe('the epics a selected reference is in', () => {
   const section = () => document.querySelector('[data-epics]')
   const rowsOf = () => [...document.querySelectorAll<HTMLElement>('[data-epic]')].map((one) => [one.dataset.epic, one.textContent])
 
-  test('nothing is asked until the menu opens, then epics.list once', async () => {
+  test('the spaces are read once per reading, for the Space column (#880), and again when the menu opens', async () => {
     const host = await mounted(['!3907'])
-    expect(host.calls('epics.list')).toHaveLength(0)
-    await open()
     expect(host.calls('epics.list')).toHaveLength(1)
+    await open()
+    expect(host.calls('epics.list')).toHaveLength(2)
   })
 
   test('a change named directly, and one through the issue it closes (closed), each with its epic and part', async () => {
@@ -2544,8 +2552,8 @@ describe('copy everything shown as a list, past what a selection holds', () => {
     expect((document.querySelector('[data-select-all]') as HTMLButtonElement).disabled).toBe(true)
     const button = document.querySelector('[data-copy-shown]') as HTMLButtonElement
     expect(button.getAttribute('aria-label')).toBe('Copy all 40 shown as a list')
-    /* Nothing asked before the press: the page reads the spaces on it. */
-    expect(host.calls('epics.list')).toHaveLength(0)
+    /* Read once for the reading (the Space column, #880), so the press copies with them in hand and asks nothing. */
+    expect(host.calls('epics.list')).toHaveLength(1)
     act(() => button.click())
     await settle()
     await settle()
@@ -2622,5 +2630,35 @@ describe('move or stop tracking many references in one press', () => {
     expect(host.calls('inbox.untrackMany')).toEqual([{ refs: ['!2', '!5'] }])
     expect(document.querySelector('[data-batch-note]')?.textContent).toBe('Nothing was done: The Inbox acts only on your own press in this module.×')
     expect(document.querySelector('[data-batch-undo]')).toBeNull()
+  })
+})
+
+/**
+ * Jalez/kehikko#880 in the page: the Space and Suggested reviewer columns, filled once the spaces are read and the
+ * reviewer worked out, and the detail asked only for the change the summary leaves without one.
+ */
+describe('the Space and Suggested reviewer columns', () => {
+  test('a change’s space and its asked reviewer, with why; the detail asked for the other change only', async () => {
+    const rows = [
+      row('!4916', { kind: 'change', title: 'Add a tool in one click', authorLogin: 'ada', reviewers: [{ login: 'nina', state: 'requested' }] }),
+      row('!4798', { kind: 'change', title: 'No pinned tools', authorLogin: 'ada' }),
+    ]
+    const door = stubDoor({ [PROJECT]: { ok: true, data: readingOf(rows) } })
+    door.also['epics.list'] = () => ({ ok: true, data: { epics: [{ slug: 'catalog', title: 'Tool & Skill Catalog', parts: [] }] } })
+    door.also['steps.list'] = () => ({ ok: true, data: { steps: [{ refs: ['!4916'] }] } })
+    door.also['epic.get'] = () => ({ ok: true, data: {} })
+    const host = stubHost(door)
+    render(<App />)
+    act(() => host.greet(PROJECT))
+    await settle()
+    act(() => host.context(PROJECT, [], 'catalog', { scope: 'all' }))
+    await settle()
+    await settle()
+    const cell = (ref: string, name: string) => document.querySelector(`[data-ref="${ref}"] [data-cell="${name}"]`)
+    expect(cell('!4916', 'space')?.textContent).toBe('Tool & Skill Catalog')
+    expect(cell('!4916', 'reviewer')?.textContent).toBe('@nina')
+    expect(cell('!4916', 'reviewer')?.getAttribute('title')).toBe('Suggested reviewer @nina: Asked to review it on the tracker, and has not reviewed yet.')
+    expect(cell('!4798', 'space')?.textContent).toBe('')
+    expect(door.details).toEqual([['!4798']])
   })
 })

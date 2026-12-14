@@ -34,7 +34,7 @@ export type CopyKind = 'linked' | 'ids' | 'list'
 
 /** What to put on the clipboard for `kind`. */
 export function payloadFor(kind: CopyKind, rows: Listed[], options: CopyOptions = {}) {
-  if (kind === 'list') return listBySpace(rows, options.spaces ?? null)
+  if (kind === 'list') return listBySpace(rows, options.spaces ?? null, options.heading)
   return kind === 'ids' ? idsOfAll(rows, options) : payloadOfAll(rows, options)
 }
 
@@ -77,7 +77,7 @@ export function copiedOf(kind: CopyKind, rows: Listed[], options: CopyOptions = 
  * how many stacks came along, and the text — for a few seconds after, or null.
  * One place, so the bar, the footer and Cmd+C say the same.
  */
-export function useCopyMany(rows: Listed[], stack = false, urls?: ReadonlyMap<string, string>, spaces: EpicsReading | null = null) {
+export function useCopyMany(rows: Listed[], stack = false, urls?: ReadonlyMap<string, string>, spaces: EpicsReading | null = null, heading = '') {
   const [copied, setCopied] = useState<Copied | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), [])
@@ -90,22 +90,22 @@ export function useCopyMany(rows: Listed[], stack = false, urls?: ReadonlyMap<st
   const copy = useCallback(
     (kind: CopyKind) => {
       if (rows.length === 0) return Promise.resolve(false)
-      const what = copiedOf(kind, rows, { stack, urls, spaces })
-      return copyPayload(payloadFor(kind, rows, { stack, urls, spaces })).then((ok) => {
+      const what = copiedOf(kind, rows, { stack, urls, spaces, heading })
+      return copyPayload(payloadFor(kind, rows, { stack, urls, spaces, heading })).then((ok) => {
         if (!ok) return false
         say(what)
         return true
       })
     },
-    [rows, say, stack, urls, spaces],
+    [rows, say, stack, urls, spaces, heading],
   )
   /* The host wrote the clipboard itself, in the person's click (protocol 2.40.0): say it was copied, as a copy here would. */
   const noteCopied = useCallback(
     (kind: CopyKind = 'linked') => {
       if (rows.length === 0) return
-      say(copiedOf(kind, rows, { stack, urls, spaces }))
+      say(copiedOf(kind, rows, { stack, urls, spaces, heading }))
     },
-    [rows, say, stack, urls, spaces],
+    [rows, say, stack, urls, spaces, heading],
   )
   return { copied, copy, noteCopied }
 }

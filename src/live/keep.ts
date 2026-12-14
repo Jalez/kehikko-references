@@ -91,11 +91,26 @@ export interface Kept {
    */
   stack?: boolean
   /**
+   * The person's own line above a copy as a list (Jalez/kehikko#880), as typed into the footer's
+   * "List heading". Written only when there is one (`h`), at most {@link HEADING_MOST} characters.
+   * Additive under the same version.
+   */
+  heading?: string
+  /**
    * The read-failure notices closed on each kehikko (`trouble.ts`), by kehikko. Additive under the
    * same version, and the first thing dropped when the string would not fit: a closed notice that
    * is forgotten shows again, which is a fresh start rather than a broken one.
    */
   quiet?: QuietBook
+}
+
+/** The most of a list heading kept: one line, a sentence at most. */
+export const HEADING_MOST = 200
+
+/** The short fields beside the order: the stack choice and the heading, each only when set. */
+function extras(kept: Pick<Kept, 'stack' | 'heading'>): Record<string, unknown> {
+  const heading = (kept.heading ?? '').replace(/\s+/g, ' ').trim().slice(0, HEADING_MOST)
+  return { ...(kept.stack === true ? { k: 1 } : {}), ...(heading ? { h: heading } : {}) }
 }
 
 /** Closed notices by kehikko. */
@@ -142,10 +157,10 @@ function seenRead(raw: unknown): SeenBook | undefined {
  * kehikko goes first, then, in the last one left, the refs seen longest ago
  * (each then counts as unseen again only if it moved after the watermark).
  */
-function trimmed(ordering: Ordering, book: SeenBook, stack: boolean, quiet: QuietBook | undefined): string {
+function trimmed(ordering: Ordering, book: SeenBook, extra: Record<string, unknown>, quiet: QuietBook | undefined): string {
   const kept: SeenBook = { ...book }
   for (;;) {
-    const text = JSON.stringify({ v: VERSION, o: ordering, ...(stack ? { k: 1 } : {}), ...(quiet ? { q: quiet } : {}), ...(Object.keys(kept).length ? { s: seenWritten(kept) } : {}) })
+    const text = JSON.stringify({ v: VERSION, o: ordering, ...extra, ...(quiet ? { q: quiet } : {}), ...(Object.keys(kept).length ? { s: seenWritten(kept) } : {}) })
     if (text.length <= LIMITS.MODULE_STATE) return text
     const keys = Object.keys(kept)
     if (keys.length > 1) {
@@ -193,16 +208,16 @@ function quietRead(raw: unknown): QuietBook | undefined {
  * would be keeping something that belongs in this app's own store.
  */
 export function writing(kept: Kept): string {
-  const stack = kept.stack === true
+  const extra = extras(kept)
   const quiet = quietWritten(kept.quiet)
-  const plain = (q: QuietBook | undefined) => JSON.stringify({ v: VERSION, o: kept.ordering, ...(stack ? { k: 1 } : {}), ...(q ? { q } : {}) })
+  const plain = (q: QuietBook | undefined) => JSON.stringify({ v: VERSION, o: kept.ordering, ...extra, ...(q ? { q } : {}) })
   if (!kept.seen || Object.keys(kept.seen).length === 0) {
     const text = plain(quiet)
     return text.length <= LIMITS.MODULE_STATE ? text : plain(undefined)
   }
   /* The closed notices go before any of what was seen does. */
-  if (quiet && trimmed(kept.ordering, kept.seen, stack, quiet).length > LIMITS.MODULE_STATE) return trimmed(kept.ordering, kept.seen, stack, undefined)
-  return trimmed(kept.ordering, kept.seen, stack, quiet)
+  if (quiet && trimmed(kept.ordering, kept.seen, extra, quiet).length > LIMITS.MODULE_STATE) return trimmed(kept.ordering, kept.seen, extra, undefined)
+  return trimmed(kept.ordering, kept.seen, extra, quiet)
 }
 
 /**
@@ -232,5 +247,6 @@ export function reading(state: string | null | undefined): Kept | null {
   const seen = seenRead(held.s)
   const stack = held.k === 1
   const quiet = quietRead(held.q)
-  return { ordering, ...(seen ? { seen } : {}), ...(stack ? { stack } : {}), ...(quiet ? { quiet } : {}) }
+  const heading = typeof held.h === 'string' ? held.h.replace(/\s+/g, ' ').trim().slice(0, HEADING_MOST) : ''
+  return { ordering, ...(seen ? { seen } : {}), ...(stack ? { stack } : {}), ...(heading ? { heading } : {}), ...(quiet ? { quiet } : {}) }
 }

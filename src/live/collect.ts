@@ -145,6 +145,10 @@ function fromRow(
     url: link(row.url),
     labels: row.labels,
     people: [...new Set(people)],
+    ...(row.kind === 'change' && row.authorLogin ? { authorLogin: row.authorLogin } : {}),
+    ...(row.kind === 'change' && row.author ? { author: row.author } : {}),
+    repo: row.repo,
+    host: row.host,
     assignees: row.assignees,
     assignedFaces: assignedFaces(row),
     /* The host's word, or nothing: absent is "not known", never "no role". */

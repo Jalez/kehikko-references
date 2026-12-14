@@ -161,3 +161,37 @@ export function linkSaid(link: EpicLink): string {
 }
 
 export const NOT_IN_ANY_EPIC = 'Not in any epic of this project.'
+
+/**
+ * The refs an epic names, out of what `steps.list` and `epic.get` answered.
+ *
+ * Read leniently: `epic.get` is the host's own material, which the protocol
+ * gives no schema, and `steps.list` from a host before 2.21.0 had none either.
+ * What is taken: every string in every step's `refs` and `related`, from either
+ * answer, and the epic's `umbrella`. From 2.21.0 `steps.list` is every steps
+ * provider's plan (`stepsListResult`), where a ref that is named beside a step
+ * without delivering it (prior art, related work) is in `related` rather than
+ * `refs` — and it was in a journey step's `refs` before, so it is taken from
+ * there too. In the order they were found and once each; anything that is not
+ * a non-empty string is not a ref and is skipped.
+ */
+export function namedBy(steps: unknown, epic: unknown): string[] {
+  const out = new Set<string>()
+  const take = (value: unknown) => {
+    if (typeof value === 'string' && value) out.add(value)
+  }
+  const fromSteps = (list: unknown) => {
+    if (!Array.isArray(list)) return
+    for (const step of list) {
+      if (!isObject(step)) continue
+      if (Array.isArray(step.refs)) step.refs.forEach(take)
+      if (Array.isArray(step.related)) step.related.forEach(take)
+    }
+  }
+  if (isObject(steps)) fromSteps(steps.steps)
+  if (isObject(epic)) {
+    take(epic.umbrella)
+    fromSteps(epic.steps)
+  }
+  return [...out]
+}

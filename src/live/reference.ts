@@ -27,6 +27,7 @@ import type { ActivitySignals, ReviewerSignals } from './activity.ts'
 import type { Face, ReviewerFace } from './faces.ts'
 import type { StackPlace } from './markers.ts'
 import type { Pipeline } from './pipeline.ts'
+import type { Suggestion } from './reviewer.ts'
 
 /** Which tracker it lives on, as the host's reading says — the row's `tracker`, never parsed out of the ref. */
 export type Origin = 'gitlab' | 'github'
@@ -167,6 +168,22 @@ export interface Reference {
    * `pipeline.ts`.
    */
   pipeline?: Pipeline
+  /** On a change: who wrote it, by login and as the tracker names them. Read by the suggested reviewer, never drawn alone. */
+  authorLogin?: string
+  author?: string
+  /** The repository it lives in, as the reading says (`owner/repo`, `group/sub/project`), and its tracker host. */
+  repo?: string
+  host?: string
+  /**
+   * The spaces it is in, by the rule of "Copy as a list" (`list-copy.ts`): each space's title, with the parts of it
+   * that name the row. Set by the page once the spaces are read; absent before, `[]` for none.
+   */
+  spaces?: { title: string; parts: string[] }[]
+  /**
+   * On a change: who to ask to review it, and why (`reviewer.ts`). Set by the page; `null` when nothing on the
+   * ladder names anybody, `undefined` while it is not worked out (or not a change).
+   */
+  suggested?: Suggestion | null
   /**
    * The row filed under this reference was not a row the protocol describes —
    * it named a ref, and little else this app could read.

@@ -80,6 +80,7 @@ export const FOOTER = {
   copyIds: 'copy-ids',
   copyList: 'copy-list',
   copyShown: 'copy-shown',
+  heading: 'list-heading',
   moveTo: 'move-to',
   untrack: 'untrack',
   selectAll: 'select-all',
@@ -121,7 +122,15 @@ export interface FooterNow {
    * footer is what makes it the person's.
    */
   batch?: { noun: string; spaces: readonly { id: string; label: string }[] | null } | null
+  /**
+   * The person's line above a copied list (Jalez/kehikko#880), as a field to type it into: present only while a list
+   * copy is offered and the host draws fields (`footerDraws(…, 'input')`). Empty: the list has no heading.
+   */
+  heading?: { value: string } | null
 }
+
+/** What the heading field says while empty. */
+export const HEADING_PLACEHOLDER = 'List heading (optional)'
 
 /** Cut to `max` characters, with an ellipsis when cut. */
 function cut(text: string, max: number): string {
@@ -164,6 +173,19 @@ export function footerItems(facts: HeadingFacts, selection: FooterSelection | nu
       optional: true,
       tooltip: tip(now.selectAll.shown === 1 ? 'Select the one reference shown.' : `Select all ${now.selectAll.shown} references shown.`),
       disabled: now.selectAll.refused,
+    })
+  }
+  /* Before the copies it heads, folded first when the row is narrow. Enter keeps what was typed; empty is no heading. */
+  if (now.heading && (now.copyShown || (selection && selection.count > 0))) {
+    items.push({
+      kind: 'input',
+      id: FOOTER.heading,
+      label: 'List heading',
+      value: now.heading.value,
+      placeholder: HEADING_PLACEHOLDER,
+      align: 'end',
+      optional: true,
+      tooltip: 'A line of your own above what Copy list copies. Press Enter to keep it; leave it empty for none.',
     })
   }
   if (now.copyShown) {
@@ -324,6 +346,8 @@ export interface FooterActs {
   clear: () => void
   /** Read the trackers again. */
   retry?: () => void
+  /** The list heading was typed and Enter pressed: keep it ('' for none). */
+  setHeading?: (heading: string) => void
   /** Close the read-failure notices on show. */
   closeTroubles?: () => void
   goToEpic: (slug: string) => Promise<boolean>
@@ -358,6 +382,10 @@ export async function footerPressed(item: string, value: unknown, acts: FooterAc
   if (item === FOOTER.stack) {
     if (typeof value !== 'boolean') return 'Say whether to copy with the stack: true or false.'
     return void acts.setStack(value)
+  }
+  if (item === FOOTER.heading) {
+    if (typeof value !== 'string') return 'Type the heading for a copied list, or leave it empty for none.'
+    return void acts.setHeading?.(value)
   }
   if (item === FOOTER.troubleRetry) return void acts.retry?.()
   if (item === FOOTER.troubleClose) return void acts.closeTroubles?.()

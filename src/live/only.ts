@@ -39,6 +39,8 @@ export const SPANS: readonly { id: string; label: string; said: string; span: Sp
 /** The role switches. `reviewer` is asked or done: somebody who reviewed still has new commits to look at. */
 export const ASSIGNEE = 'assignee'
 export const REVIEWER = 'reviewer'
+/** "Ready for review" (Jalez/kehikko#880): open changes, not drafts, not waiting on their author (`ready.ts`). */
+export const READY = 'ready-for-review'
 
 /** The instant a span reaches back to, in milliseconds. */
 export function cutoffOf(span: Span, now: number): number {

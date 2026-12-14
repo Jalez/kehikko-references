@@ -30,7 +30,7 @@ describe('the doors themselves', () => {
   test('there is no door that reads a tracker any more', async () => {
     /* The rows are the host's shared reading. A door here running `gh` would be
        a second reader of the same trackers, blind to GitLab. */
-    expect(await answer('GET', '/api/references', new URLSearchParams({ project: '/tmp' }))).toBeNull()
+    expect((await answer('GET', '/api/references', new URLSearchParams({ project: '/tmp' })))?.status).toBe(404)
   })
 })
 

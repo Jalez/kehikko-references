@@ -152,6 +152,7 @@ describe('the offer', () => {
       { id: PICKED, label: 'Picked here 0' },
       { id: ASSIGNEE, label: 'I’m assignee 2' },
       { id: REVIEWER, label: 'I’m reviewer 4' },
+      { id: 'ready-for-review', label: 'Ready for review 3' },
       { id: 'updated-30m', label: 'Updated in 30 min 2' },
       { id: 'updated-1h', label: 'Updated in 1 h 3' },
       { id: 'updated-6h', label: 'Updated in 6 h 5' },
