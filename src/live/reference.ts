@@ -27,6 +27,7 @@ import type { ActivitySignals, ReviewerSignals } from './activity.ts'
 import type { Face, ReviewerFace } from './faces.ts'
 import type { StackPlace } from './markers.ts'
 import type { Pipeline } from './pipeline.ts'
+import type { Suggestion } from './review.ts'
 
 /** Which tracker it lives on, as the host's reading says — the row's `tracker`, never parsed out of the ref. */
 export type Origin = 'gitlab' | 'github'
@@ -96,6 +97,10 @@ export interface Reference {
   closingIn?: ClosingIn[]
   /** A change the tracker says is not finished being written. Never inferred. */
   draft: boolean
+  /** Who opened it, by login on its tracker (`authorLogin`, else `author`). Absent when the reading names nobody. */
+  author?: string
+  /** On a change: where its review stands, in the tracker's own word (`approved`, `changes-requested`, `required`). */
+  review?: 'approved' | 'changes-requested' | 'required'
   title: string
   /** When it last moved, as the tracker wrote it. An opaque string here. */
   at: string
@@ -177,4 +182,14 @@ export interface Reference {
    * the list where somebody can go and look it up by hand.
    */
   unreadable: boolean
+  /**
+   * The spaces that name it, `Epic › part` (`spacesOf` in `list-copy.ts`), decorated by the page once
+   * the spaces are read. Absent until then. Jalez/kehikko#880.
+   */
+  spaces?: string[]
+  /**
+   * Who could review it and which rule picked them (`review.ts`), decorated by the page: the summary's
+   * rules for every change, the rest for the rows asked about (`enrich.ts`). Absent: not worked out.
+   */
+  suggested?: Suggestion | null
 }

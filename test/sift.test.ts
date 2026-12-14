@@ -272,6 +272,7 @@ describe('reading back what the host chose', () => {
       mine: null,
       since: null,
       only: [],
+      drafts: 'both',
     })
   })
 

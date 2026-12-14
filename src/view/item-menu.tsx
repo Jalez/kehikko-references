@@ -119,6 +119,7 @@ export function ItemMenu({
   stack = false,
   onStack,
   copy = copyPayload,
+  ready,
 }: {
   at: MenuAt
   /** The whole reading. */
@@ -133,6 +134,11 @@ export function ItemMenu({
   onStack?: (on: boolean) => void
   /** The clipboard write; a test hands its own. */
   copy?: typeof copyPayload
+  /**
+   * "Copy ready for review" (Jalez/kehikko#880): how many of the shown rows are ready, and the copy,
+   * which works out their reviewers and writes the list in this press (`copyPayloadLater`).
+   */
+  ready?: { count: number; copy: () => Promise<Copied | null> }
 }) {
   const row = rows.find((one) => one.ref === at.ref) ?? shown.find((one) => one.ref === at.ref)
   const box = useRef<HTMLDivElement>(null)
@@ -254,6 +260,36 @@ export function ItemMenu({
           })}
         </div>
       ))}
+      {ready && (
+        <div role="group" className="mt-1 border-t border-border pt-1">
+          <div
+            role="menuitem"
+            tabIndex={-1}
+            data-action="ready-for-review"
+            aria-disabled={ready.count === 0 ? 'true' : undefined}
+            title={
+              ready.count === 0
+                ? 'Nothing shown is ready for review: open, not a draft, not waiting on its author.'
+                : 'The open changes shown that are not drafts and not waiting on their author, by space, each with a suggested reviewer.'
+            }
+            onClick={() => {
+              if (ready.count === 0) return
+              close(true)
+              void ready.copy().then(onCopied)
+            }}
+            onKeyDown={(event) => {
+              if (ready.count === 0 || (event.key !== 'Enter' && event.key !== ' ')) return
+              event.preventDefault()
+              close(true)
+              void ready.copy().then(onCopied)
+            }}
+            className="flex cursor-default items-center gap-2 rounded-sm px-2 py-1 text-xs outline-hidden select-none focus:bg-accent focus:text-accent-foreground aria-disabled:opacity-50"
+          >
+            <span className="min-w-0 flex-1 truncate">Copy ready for review</span>
+            <span className="font-mono tabular-nums text-muted-foreground">{ready.count}</span>
+          </div>
+        </div>
+      )}
       {onStack && menuHasStacks(row, shown) && (
         <div role="group" className="mt-1 border-t border-border pt-1">
           <div

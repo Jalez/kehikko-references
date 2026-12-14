@@ -1,3 +1,4 @@
+import { handle } from '@/live/review.ts'
 import type { ReactElement } from 'react'
 
 import { Checkbox } from '@/components/ui/checkbox'
@@ -397,6 +398,26 @@ export function ReferenceRow({
                 gap in this page's reading; it is a thing about the tracker, and a
                 blank here would let it pass unnoticed. */}
             {row.people.length ? row.people.join(', ') : <span className="italic">nobody</span>}
+          </span>
+        )}
+
+        {/* Which space names it (Jalez/kehikko#880): the first, with every one in the tooltip. */}
+        {columns.has('space') && (
+          <span data-cell="space" title={row.spaces?.length ? `In ${row.spaces.join('; ')}` : undefined} className="truncate font-sans text-muted-foreground">
+            {row.spaces?.[0] ?? ''}
+            {row.spaces && row.spaces.length > 1 ? ` +${row.spaces.length - 1}` : ''}
+          </span>
+        )}
+
+        {/* Who could review it, and the rule that picked them in the tooltip (`live/review.ts`). */}
+        {columns.has('reviewer') && (
+          <span
+            data-cell="reviewer"
+            data-rule={row.suggested?.rule}
+            title={row.suggested ? `Suggested reviewer: ${handle(row.suggested)} — ${row.suggested.said}` : undefined}
+            className="truncate font-sans text-foreground"
+          >
+            {row.suggested ? handle(row.suggested) : ''}
           </span>
         )}
       </button>

@@ -1,5 +1,6 @@
 import { destination, escapeHtml, markdownRef, type Copyable, type Payload } from './copy.ts'
 import type { EpicsReading } from './epics.ts'
+import { handle, type Suggestion } from './review.ts'
 
 /**
  * "Copy as a list, by space" (Jalez/kehikko#792): the selected references as a
@@ -34,6 +35,8 @@ export interface Listed extends Copyable {
   origin?: 'github' | 'gitlab'
   partOf?: readonly string[]
   closes?: readonly string[]
+  /** Who could review it and which rule picked them (`review.ts`); absent or null says nobody. Jalez/kehikko#880. */
+  suggested?: Suggestion | null
 }
 
 /** One heading and its lines. `title` is null for a list with no headings. */
@@ -52,6 +55,27 @@ export function forgeRef(row: Pick<Listed, 'ref' | 'origin'>): string {
   return number ? `#${number[1]}` : row.ref
 }
 
+/** The refs a row is reached through: its own, and the issues it is part of or closes. */
+const reachOf = (row: Pick<Listed, 'ref' | 'partOf' | 'closes'>) => [row.ref, ...(row.partOf ?? []), ...(row.closes ?? [])]
+
+/**
+ * The spaces a row is in, by the same rule as the headings: the epic's title, and `› part` for each
+ * part that names it. The Space column draws these. None with no reading.
+ */
+export function spacesOf(row: Pick<Listed, 'ref' | 'partOf' | 'closes'>, reading: EpicsReading | null): string[] {
+  if (!reading) return []
+  const reach = reachOf(row)
+  const out: string[] = []
+  for (const epic of reading.epics) {
+    if (!reach.some((one) => epic.refs.includes(one))) continue
+    const title = epic.title.replace(/\s+/g, ' ').trim() || epic.slug
+    const parts = epic.parts.filter((part) => part.heading && reach.some((one) => part.refs.includes(one)))
+    if (parts.length) for (const part of parts) out.push(`${title} › ${part.heading.replace(/\s+/g, ' ').trim()}`)
+    else out.push(title)
+  }
+  return [...new Set(out)]
+}
+
 /** The rows under a heading per space, in the project's order, then the ones in none. */
 export function groupBySpace<Row extends Listed>(rows: readonly Row[], reading: EpicsReading | null): Group<Row>[] {
   if (!reading) return rows.length ? [{ title: null, rows: [...rows] }] : []
@@ -59,7 +83,7 @@ export function groupBySpace<Row extends Listed>(rows: readonly Row[], reading: 
   const groups: Group<Row>[] = []
   for (const epic of reading.epics) {
     const named = new Set(epic.refs)
-    const inIt = rows.filter((row) => [row.ref, ...(row.partOf ?? []), ...(row.closes ?? [])].some((one) => named.has(one)))
+    const inIt = rows.filter((row) => reachOf(row).some((one) => named.has(one)))
     if (!inIt.length) continue
     for (const row of inIt) placed.add(row.ref)
     groups.push({ title: epic.title.replace(/\s+/g, ' ').trim() || epic.slug, rows: inIt })
@@ -75,7 +99,9 @@ function lineOf(row: Listed): Payload {
   const title = row.title.replace(/\s+/g, ' ').trim()
   const plain = row.url ? `[${markdownRef(ref)}](${destination(row.url)})` : ref
   const html = row.url ? `<a href="${escapeHtml(row.url)}">${escapeHtml(ref)}</a>` : escapeHtml(ref)
-  return { plain: title ? `${plain} ${title}` : plain, html: title ? `${html} ${escapeHtml(title)}` : html }
+  const who = row.suggested ? ` (suggested: ${handle(row.suggested)} — ${row.suggested.said})` : ''
+  const text = `${title}${who}`.trim()
+  return { plain: text ? `${plain} ${text}` : plain, html: text ? `${html} ${escapeHtml(text)}` : html }
 }
 
 /** The groups as Markdown and as html. */

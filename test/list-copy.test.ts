@@ -4,7 +4,7 @@ import { LIMITS } from 'kehikot-module-protocol'
 import { collect } from '@/live/collect.ts'
 import type { EpicsReading } from '@/live/epics.ts'
 import { FOOTER, footerItems, footerPressed } from '@/live/footer.ts'
-import { NO_SPACE, forgeRef, groupBySpace, listBySpace, listPayload } from '@/live/list-copy.ts'
+import { NO_SPACE, forgeRef, groupBySpace, listBySpace, listPayload, spacesOf } from '@/live/list-copy.ts'
 import { allShown } from '@/live/select-all.ts'
 import { row } from './fixtures.ts'
 
@@ -63,6 +63,42 @@ describe('links', () => {
 
   test('a row with no address is its ref, never a made-up link', () => {
     expect(listPayload([{ title: null, rows: [{ ref: '!9', url: null, title: 't' }] }]).plain).toBe('- !9 t')
+  })
+})
+
+describe('for review (Jalez/kehikko#880)', () => {
+  test('a line carries its suggested reviewer and the rule that picked them', () => {
+    const payload = listPayload([
+      {
+        title: 'The store',
+        rows: [
+          { ref: '!12', origin: 'gitlab', url: 'https://g.test/12', title: 'Wire it', suggested: { login: 'bo', rule: 'assigned', said: 'assigned reviewer' } },
+          { ref: '!13', origin: 'gitlab', url: 'https://g.test/13', title: 'Nobody', suggested: null },
+        ],
+      },
+    ])
+    expect(payload.plain).toBe('### The store\n\n- [!12](https://g.test/12) Wire it (suggested: @bo — assigned reviewer)\n- [!13](https://g.test/13) Nobody')
+    expect(payload.html).toContain('Wire it (suggested: @bo — assigned reviewer)</li>')
+  })
+
+  test('a team or a git name is said as it is', () => {
+    const line = (login: string) => listPayload([{ title: null, rows: [{ ref: '!1', url: null, title: 't', suggested: { login, rule: 'committer', said: 'x' } }] }]).plain
+    expect(line('@org/core')).toBe('- !1 t (suggested: @org/core — x)')
+    expect(line('Cy Young')).toBe('- !1 t (suggested: Cy Young — x)')
+  })
+
+  test('the spaces a row is in, with the part that names it', () => {
+    const withParts: EpicsReading = {
+      open: null,
+      epics: [
+        { slug: 'store', title: 'The store', refs: ['#3', 'gh#41'], parts: [{ id: 'w', heading: 'Writes', refs: ['#3'] }] },
+        { slug: 'cache', title: 'Caching', refs: ['#4'], parts: [] },
+      ],
+    }
+    expect(spacesOf(rows[0]!, withParts)).toEqual(['The store › Writes'])
+    expect(spacesOf(rows[2]!, withParts)).toEqual(['The store'])
+    expect(spacesOf(rows[3]!, withParts)).toEqual([])
+    expect(spacesOf(rows[0]!, null)).toEqual([])
   })
 })
 

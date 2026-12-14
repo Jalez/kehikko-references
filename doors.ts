@@ -1,6 +1,8 @@
 import { establishBuild, type Reply } from 'kehikot-module-protocol/serve'
 
 import { ID, MANIFEST, VERSION } from './manifest.ts'
+import { DEPS, mcp } from './server/mcp.ts'
+import { readOwners } from './server/owners.ts'
 
 /**
  * Every door this app answers on that is not the page itself.
@@ -24,8 +26,12 @@ import { ID, MANIFEST, VERSION } from './manifest.ts'
  *
  * ## No ticket
  *
- * A ticket fences writes, and this app has no door that writes: the only thing
- * `answer()` answers is the health check. So the page is printed without one.
+ * A ticket fences writes, and this app has no door that writes: it answers the
+ * health check, the MCP door (`server/mcp.ts`, one read-only tool) and
+ * `/api/owners` (`server/owners.ts`), which reads a project's CODEOWNERS and
+ * `git log` for the suggested reviewer (Jalez/kehikko#880). So the page is
+ * printed without one. Both read only a project the host holds, and the
+ * protocol's gate refuses a page on another origin before `answer` is asked.
  *
  * ## The door that is gone
  *
@@ -92,7 +98,7 @@ export type { Reply }
  * which is how the page, its modules and the hot-reload socket all keep working
  * through the same middleware stack.
  */
-export async function answer(method: string, path: string, _query: URLSearchParams): Promise<Reply | null> {
+export async function answer(method: string, path: string, _query: URLSearchParams, body: Record<string, unknown> | null = null): Promise<Reply | null> {
   /* `/health` is kept beside `/healthz` because this app answered on it for its
      whole life and something on somebody's machine is watching it. Two
      spellings of a liveness check cost nothing; a monitor that starts reporting
@@ -100,6 +106,20 @@ export async function answer(method: string, path: string, _query: URLSearchPara
   if (path === '/healthz' || path === '/health') {
     if (method !== 'GET') return { status: 405, body: { ok: false, error: 'this door only answers GET' } }
     return { status: 200, body: { ok: true, id: ID, version: VERSION } }
+  }
+  if (path === '/mcp') {
+    if (method !== 'POST') return { status: 405, body: { ok: false, error: 'the MCP door takes POST' } }
+    if (!body || typeof body.method !== 'string') return { status: 400, body: { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'not a request' } } }
+    return mcp(body)
+  }
+  /* The page's question for the third and fourth reviewer rules: who owns, and who committed to, a change's files. */
+  if (path === '/api/owners') {
+    if (method !== 'POST') return { status: 405, body: { ok: false, error: 'this door takes POST' } }
+    const files = Array.isArray(body?.files) ? body.files.filter((one): one is string => typeof one === 'string') : []
+    const author = typeof body?.author === 'string' ? body.author : null
+    const at = await DEPS.project({ project: body?.project })
+    if (!at.ok) return { status: 400, body: { ok: false, error: at.why } }
+    return { status: 200, body: { ok: true, ...(await readOwners(at.path, files, author)) } }
   }
   return null
 }

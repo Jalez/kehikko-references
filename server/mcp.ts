@@ -1,0 +1,177 @@
+import { askHost, resolveDoorProject, type Reply } from 'kehikot-module-protocol/serve'
+
+import { ID, VERSION } from '../manifest.ts'
+import { collect } from '../src/live/collect.ts'
+import { DETAIL_MOST, Enricher, type DetailAnswer } from '../src/live/enrich.ts'
+import { askEpics, namedBy, type EpicsReading } from '../src/live/epics.ts'
+import { FILTER_SAID, REVIEW_FILTERS, forReview, type Pick, type ReviewFilter } from '../src/live/for-review.ts'
+import { readOwners } from './owners.ts'
+
+/**
+ * This module's MCP door (Jalez/kehikko#880): one tool, `list_for_review`, the same list the page's
+ * "Copy ready for review" copies — grouped by space, a linked line each, a suggested reviewer and
+ * the rule that picked them — so an agent does not build it with a dozen tracker calls.
+ *
+ * It reads what the page reads, from the host (`askHost`, protocol docs/server-ask.md): the shared
+ * tracker reading (`tracker.get`, no tracker call: the host's stored reading), the spaces
+ * (`epics.list`, `steps.list`, `epic.get`), and for the changes the summary names no reviewer for,
+ * one `tracker.get({ refs, detail })` of at most `DETAIL_MOST` refs (`enrich.ts`). CODEOWNERS and
+ * `git log` are read in the project's folder. It holds no credential and writes nothing.
+ */
+
+export const TOOL = 'list_for_review'
+
+export const ABOUT = 'Issues & PRs: a list for review — changes grouped by space, a linked line each with a suggested reviewer and the rule that picked them.'
+
+export function tools() {
+  return [
+    {
+      name: TOOL,
+      description: [
+        'The changes of a project as a list to ask for reviews with, in Markdown: a `### Space` heading per space (from the journey steps that name them), then `- [!4916](url) title (suggested: @login — rule)` per change.',
+        'Name the changes with `ids` (as the list writes them: `!4916`, `gh#41`, or `#41`), or narrow with `filter`: `ready-for-review` (the default: open, never a draft, never waiting on its author, the tracker’s labels first), `drafts`, `not-drafts`, `open`.',
+        'Suggested reviewer: an assigned reviewer, else somebody who already reviewed or commented, else a code owner of its files (CODEOWNERS), else the most frequent other committer on its files (git log). Never the author or a bot.',
+        `Cost: no tracker call for the list; one detail read of at most ${DETAIL_MOST} changes the summary names no reviewer for, kept by the host and by this door until the change moves.`,
+      ].join(' '),
+      inputSchema: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', description: 'The absolute directory of the project — the folder the kehikko is standing in.' },
+          epic: { type: 'string', description: 'Only this epic’s changes (its slug). Left out: the whole project’s reading.' },
+          ids: { type: 'array', items: { type: 'string' }, maxItems: 64, description: 'The changes to list, by id. With ids, filter is ignored.' },
+          filter: { type: 'string', enum: [...REVIEW_FILTERS], description: 'Which open changes, when no ids are named. Default ready-for-review.' },
+        },
+        required: ['project'],
+        additionalProperties: false,
+      },
+      annotations: { title: 'List for review', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+  ]
+}
+
+/** What the door reaches the world through: the host and the project's folder. Tests hand their own. */
+export interface DoorDeps {
+  ask(method: string, params: Record<string, unknown>, project: string): Promise<{ ok: true; data: unknown } | { ok: false; why: string }>
+  project(args: Record<string, unknown>): Promise<{ ok: true; path: string } | { ok: false; why: string }>
+  owners: typeof readOwners
+}
+
+export const DEPS: DoorDeps = {
+  ask: async (method, params, project) => {
+    const said = await askHost(method as Parameters<typeof askHost>[0], params, { module: ID, project })
+    return said.ok ? { ok: true, data: said.data } : { ok: false, why: said.why }
+  },
+  project: async (args) => {
+    const at = await resolveDoorProject(args)
+    return at.ok ? { ok: true, path: at.path } : { ok: false, why: at.why }
+  },
+  owners: readOwners,
+}
+
+/** One enricher per project for the life of this process: what it worked out is kept by ref and head. */
+const enrichers = new Map<string, Enricher>()
+
+function enricherFor(project: string, deps: DoorDeps): Enricher {
+  let one = enrichers.get(project)
+  if (!one) {
+    one = new Enricher({
+      detail: async (refs) => {
+        const said = await deps.ask('tracker.get', { refs: [...refs], detail: 'detail' }, project)
+        return said.ok ? (said.data as DetailAnswer) : null
+      },
+      owners: (files, author) => deps.owners(project, files, author),
+    })
+    enrichers.set(project, one)
+  }
+  return one
+}
+
+/** For a test: forget what every enricher kept. */
+export function forgetKept(): void {
+  enrichers.clear()
+}
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((one): one is string => typeof one === 'string' && one.trim() !== '') : [])
+
+/** The tool's answer, as text: the list, then one line on what it is and what it cost. */
+export async function listForReview(args: Record<string, unknown>, deps: DoorDeps = DEPS): Promise<string> {
+  const at = await deps.project(args)
+  if (!at.ok) throw new Error(at.why)
+  const project = at.path
+  const ids = strings(args.ids).slice(0, 64)
+  const filter = (REVIEW_FILTERS as readonly string[]).includes(String(args.filter)) ? (args.filter as ReviewFilter) : 'ready-for-review'
+  if (args.filter !== undefined && filter !== args.filter) throw new Error(`filter is one of ${REVIEW_FILTERS.join(', ')}.`)
+  const pick: Pick = ids.length ? { ids } : { filter }
+  const epic = typeof args.epic === 'string' && args.epic.trim() ? args.epic.trim() : null
+
+  type Reading = { rows?: unknown; missing?: { ref?: unknown; reason?: unknown }[] }
+  const read = await deps.ask('tracker.get', epic ? { epic } : { project: true }, project)
+  if (!read.ok) throw new Error(read.why)
+  const reading = read.data as Reading
+  let rows = collect(reading.rows)
+  const missing = [...(reading.missing ?? [])]
+  /* A named id the reading does not hold is asked for by ref: the host reads what it has not. */
+  const absent = ids.filter((id) => !rows.some((row) => row.ref === id))
+  if (absent.length) {
+    const more = await deps.ask('tracker.get', { refs: absent }, project)
+    if (more.ok) {
+      const extra = more.data as Reading
+      rows = collect([...(Array.isArray(reading.rows) ? reading.rows : []), ...(Array.isArray(extra.rows) ? extra.rows : [])])
+      missing.push(...(extra.missing ?? []))
+    }
+  }
+
+  const spaces = await askEpics(
+    async (method, params) => {
+      const said = await deps.ask(method, params as Record<string, unknown>, project)
+      if (!said.ok) throw new Error(said.why)
+      return said.data
+    },
+    epic,
+    namedBy,
+  )
+  const enricher = enricherFor(project, deps)
+  const before = { ...enricher.spent }
+  const got = await forReview(rows, pick, spaces.ok ? (spaces.reading as EpicsReading) : null, enricher)
+
+  const pending = missing.filter((one) => one.reason === 'pending').map((one) => String(one.ref))
+  const said: string[] = []
+  said.push(got.payload.plain || 'Nothing to list.')
+  said.push('')
+  said.push(`${got.rows.length} ${got.rows.length === 1 ? 'change' : 'changes'}${ids.length ? ', as named' : `, ${FILTER_SAID[filter]}`}${epic ? `, in ${epic}` : ''}.`)
+  if (got.unknown.length) said.push(`Not in the reading: ${got.unknown.join(', ')}.${pending.length ? ' Kehikot is reading them; ask again in a minute.' : ''}`)
+  if (!spaces.ok) said.push(`No spaces: ${spaces.why}`)
+  const detail = enricher.spent.detail - before.detail
+  const local = enricher.spent.owners - before.owners
+  said.push(`Cost: the host's stored reading; ${detail ? `a detail read of ${detail} ${detail === 1 ? 'change' : 'changes'}` : 'no detail read'}; ${local} local CODEOWNERS and git log ${local === 1 ? 'read' : 'reads'}.`)
+  return said.join('\n')
+}
+
+interface Rpc {
+  id?: number | string
+  method?: string
+  params?: { name?: string; arguments?: Record<string, unknown> }
+}
+
+/** The JSON-RPC of the MCP door, answered over POST `/mcp`. */
+export async function mcp(rpc: Rpc, deps: DoorDeps = DEPS): Promise<Reply> {
+  const reply = (result: unknown): Reply => ({ status: 200, body: { jsonrpc: '2.0', id: rpc.id ?? null, result } })
+  if (rpc.method === 'initialize') {
+    return reply({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: ID, version: VERSION }, instructions: ABOUT })
+  }
+  /* A notification carries no id and is answered with nothing. */
+  if (typeof rpc.method === 'string' && rpc.method.startsWith('notifications/')) return { status: 202, body: null }
+  if (rpc.method === 'ping') return reply({})
+  if (rpc.method === 'tools/list') return reply({ tools: tools() })
+  if (rpc.method === 'tools/call') {
+    const name = String(rpc.params?.name ?? '')
+    if (name !== TOOL) return reply({ content: [{ type: 'text', text: `There is no tool called ${name.slice(0, 40)} here; there is ${TOOL}.` }], isError: true })
+    try {
+      return reply({ content: [{ type: 'text', text: await listForReview(rpc.params?.arguments ?? {}, deps) }] })
+    } catch (error) {
+      /* A refusal is an answer the agent reads, not a transport failure it retries. */
+      return reply({ content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }], isError: true })
+    }
+  }
+  return { status: 404, body: { jsonrpc: '2.0', id: rpc.id ?? null, error: { code: -32601, message: String(rpc.method) } } }
+}

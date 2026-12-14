@@ -156,6 +156,8 @@ describe('the offer', () => {
       { id: 'updated-1h', label: 'Updated in 1 h 3' },
       { id: 'updated-6h', label: 'Updated in 6 h 5' },
       { id: 'updated-today', label: expect.stringMatching(/^Updated today \d+$/) },
+      { id: 'drafts', label: expect.stringMatching(/^Drafts \d+$/) },
+      { id: 'not-drafts', label: expect.stringMatching(/^Not drafts \d+$/) },
     ])
   })
 

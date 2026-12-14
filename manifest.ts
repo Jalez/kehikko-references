@@ -23,6 +23,9 @@ export const HELP = {
         'Click a row to pick it, and the modules beside it follow: its checklist, its diff, a session about it. The checkbox adds or removes more; clicking the one picked row again clears it.',
         'Scope, in the header: This epic, Everything, Asked to review, or Mine, any role. Hide toggles open or closed issues and changes, and the query finds by words.',
         'Sort by, in the View menu: Recent, Oldest, Number, State or Kind. The order is kept.',
+        'Show only has Drafts and Not drafts, for pull and merge requests alike; neither on shows both.',
+        'Space and Reviewer columns show which space names a row and who could review it, with the rule that picked them. A row you select is worked out in full: its files’ code owners, then who commits to them most.',
+        'Copy ready for review, in the item menu, copies the open changes that are not drafts and not waiting on their author, by space, with a suggested reviewer on each line.',
         'The icon at the end of a row opens it on its tracker. The copy button copies its reference, linked, with its title; With stack adds the stack it is in.',
         'Right-click a row, or hold it, for the item menu: copy it, everything filtered, or everything related.',
         'The box in the header makes this container a target, so other modules follow what it shows.',
@@ -31,7 +34,8 @@ export const HELP = {
     {
       title: 'What agents can do',
       points: [
-        'Issues & PRs has no tools of its own. An agent reads the same issues and changes through Kehikot, and sees what is picked on the kehikko.',
+        'One tool, list_for_review: the changes as a list to ask for reviews with, grouped by space, a linked line each with a suggested reviewer and the rule that picked them. By ids, or a filter: ready-for-review, drafts, not-drafts, open.',
+        'Otherwise an agent reads the same issues and changes through Kehikot, and sees what is picked on the kehikko.',
         'An agent may press Sort by in the header; it changes only the order.',
       ],
     },
@@ -184,14 +188,16 @@ export const HELP = {
  * project's whole reading, without writing the stored choice
  * (`restsOnEverything`). `declares.scopes` says the same to a host before 2.29.0.
  *
- * ## No `mcp`, and that is a decision rather than an omission
+ * ## One `mcp` tool, and why it is not a second reading
  *
- * A module may name its own MCP door, and most of the apps beside this one do,
- * because they hold something an agent would want to write. This one holds
- * nothing at all: it draws the host's reading of the trackers. An agent that
- * wants this material asks the host, which is where it lives; a second door
- * onto it would be a second answer to the same question, going stale on its
- * own schedule — which is the whole failure this module keeps removing.
+ * Until 3.40.0 this module named no MCP door: it holds nothing, and an agent
+ * that wants the trackers asks the host. Jalez/kehikko#880 asked for one thing
+ * the host does not answer: the list for review, grouped by space with a
+ * suggested reviewer — which an agent built with a dozen tracker calls. So the
+ * door has ONE read-only tool, `list_for_review` (`server/mcp.ts`), and it is
+ * not a second reading: it asks the host for the same stored reading the page
+ * draws (`askHost`), and goes through the same `forReview` the page's copy
+ * does, so the two cannot say different things.
  *
  * ## `storage: true`, which this app used to be right to refuse
  *
@@ -409,6 +415,12 @@ export const MANIFEST: Manifest = manifestSchema.parse({
   /* "How to use" (protocol 2.52.0). */
   help: HELP,
   entry: '/',
+  /* The one tool (Jalez/kehikko#880): see "One `mcp` tool" above. */
+  mcp: {
+    url: '/mcp',
+    transport: 'http',
+    about: 'Issues & PRs: list_for_review — changes grouped by space, a linked line each, with a suggested reviewer and the rule that picked them.',
+  },
   /* What its content belongs to (protocol 2.29.0): one mode per scope, the default first. */
   modes: [
     { id: 'references', label: 'References', scope: 'epic', scopeSays: 'the references the open epic names, or what the picked containers show' },
