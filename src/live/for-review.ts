@@ -1,6 +1,6 @@
 import type { Enricher } from './enrich.ts'
 import type { EpicsReading } from './epics.ts'
-import { forgeRef, reviewPayload, spacesOf, type Listed } from './list-copy.ts'
+import { forgeRef, pathSaid, placesOf, reviewPayload, spacesIn, type Listed } from './list-copy.ts'
 import { LIVE_MOST, liveAsk, type Live, type LiveReader } from './live-check.ts'
 import type { Payload } from './copy.ts'
 import type { Reference } from './reference.ts'
@@ -121,10 +121,17 @@ export function decorate<Row extends Reference>(
   spaces: EpicsReading | null,
   known: (row: Row) => Suggestion | null | undefined = (row) => suggestReviewer(row),
 ): Row[] {
+  const order = new Map((spaces ? spacesIn(spaces) : []).map((space, at) => [space.ids.join('/'), at]))
   return rows.map((row) => {
-    const named = spacesOf(row, spaces)
+    const places = placesOf(row, spaces)
+    const named = [...new Set(places.map(pathSaid))]
+    const first = places[0]
     const suggested = row.kind === 'change' ? known(row) : undefined
-    return { ...row, ...(named.length ? { spaces: named } : {}), ...(suggested !== undefined ? { suggested } : {}) }
+    return {
+      ...row,
+      ...(first ? { spaces: named, spacePath: first.names, spaceAt: order.get(first.ids.join('/')) ?? 0 } : {}),
+      ...(suggested !== undefined ? { suggested } : {}),
+    }
   })
 }
 

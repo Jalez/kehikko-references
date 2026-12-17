@@ -13,7 +13,8 @@ import { roleSaid } from '@/live/roles.ts'
 import { relationCell, tieSaid } from '@/live/ties.ts'
 import { stackSentence } from '@/live/stack.ts'
 import { Markers } from './markers.tsx'
-import { TITLE_HIDDEN_UNDER, aloneLayout, gapsOf, type RowLayout } from '@/live/columns.ts'
+import { TEXT_WIDTH, TITLE_HIDDEN_UNDER, aloneLayout, gapsOf, type RowLayout } from '@/live/columns.ts'
+import { roomIn, shortPath } from '@/live/list-copy.ts'
 import { titleSaid, whatItIs } from '@/live/title.ts'
 import { CopyButton } from './copy-button.tsx'
 
@@ -404,7 +405,7 @@ export function ReferenceRow({
         {/* Which space names it (Jalez/kehikko#880): the first, with every one in the tooltip. */}
         {columns.has('space') && (
           <span data-cell="space" title={row.spaces?.length ? `In ${row.spaces.join('; ')}` : undefined} className="truncate font-sans text-muted-foreground">
-            {row.spaces?.[0] ?? ''}
+            {row.spacePath ? shortPath(row.spacePath, roomIn(TEXT_WIDTH.space)) : (row.spaces?.[0] ?? '')}
             {row.spaces && row.spaces.length > 1 ? ` +${row.spaces.length - 1}` : ''}
           </span>
         )}

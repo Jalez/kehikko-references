@@ -5,7 +5,7 @@ import { untitled } from '@/live/title.ts'
 import { askEpics, namedBy, type EpicsReading } from '@/live/epics.ts'
 import type { DetailAnswer } from '@/live/enrich.ts'
 import type { Sight } from '@/live/sight.ts'
-import { ORDER_ITEM } from '@/live/order.ts'
+import { GROUP_ITEM, ORDER_ITEM } from '@/live/order.ts'
 import {
   filterChoiceSchema,
   instanceKeyOf,
@@ -787,9 +787,9 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
     },
     {
       kept: AS_KEPT,
-      /* The kept view (protocol 2.70.0): the list's scroll comes back per container. Not "Sort by":
-         the order is already in this page's own kept string (`live/keep.ts`), one mechanism for it. */
-      keepView: { except: [ORDER_ITEM] },
+      /* The kept view (protocol 2.70.0): the list's scroll comes back per container. Not "Sort by" or
+         "Group by space": both are in this page's own kept string (`live/keep.ts`), one mechanism for them. */
+      keepView: { except: [ORDER_ITEM, GROUP_ITEM] },
     },
   )
   live.current = host.connection

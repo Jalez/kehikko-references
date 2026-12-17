@@ -22,7 +22,7 @@ export const HELP = {
       points: [
         'Click a row to pick it, and the modules beside it follow: its checklist, its diff, a session about it. The checkbox adds or removes more; clicking the one picked row again clears it.',
         'Scope, in the header: This epic, Everything, Asked to review, or Mine, any role. Hide toggles open or closed issues and changes, and the query finds by words.',
-        'Sort by, in the View menu: Recent, Oldest, Number, State or Kind. The order is kept.',
+        'Sort by, in the View menu: Recent, Oldest, Number, State, Kind or Space. Group by space puts a heading over each space, at every width. Both are kept per container.',
         'Show only has Drafts and Not drafts, for pull and merge requests alike; neither on shows both.',
         'Space and Reviewer columns show which space names a row and who could review it, with the rule that picked them. A row you select is worked out in full: its files’ code owners, then who commits to them most.',
         'Copy ready for review, in the item menu, copies the open changes that are not drafts and not waiting on their author, by space, with a suggested reviewer on each line.',
@@ -36,7 +36,7 @@ export const HELP = {
       points: [
         'One tool, list_for_review: the changes as a list to ask for reviews with, grouped by space, a linked line each with a suggested reviewer and the rule that picked them. By ids, or a filter: ready-for-review, drafts, not-drafts, open.',
         'Otherwise an agent reads the same issues and changes through Kehikot, and sees what is picked on the kehikko.',
-        'An agent may press Sort by in the header; it changes only the order.',
+        'An agent may press Sort by and Group by space in the header; they change only how the list is ordered.',
       ],
     },
     {
@@ -480,7 +480,9 @@ export const MANIFEST: Manifest = manifestSchema.parse({
   /*
    * `view:navigate`: the selection menu's "In epics" section goes to the epic a person
    * picks (`view.goto { epic }`), on their press and for nothing else. `epics:read` and
-   * `steps:read` also answer which epics name the selected references.
+   * `steps:read` also answer which epics name the selected references. `spaces:read`: the project's tree of
+   * spaces (`spaces.tree`), so a reference's space is its whole path at any depth — the Space column, Sort by
+   * Space, Group by space and the copy by space; `steps.list { space }` reads what each deeper space names.
    *
    * `agents:message`: only for `projects.mine` (protocol 2.77.0), asked once at start so the
    * server can remove the record 3.28.0 kept of what it told agents (`forget-told.ts`). This
@@ -492,7 +494,7 @@ export const MANIFEST: Manifest = manifestSchema.parse({
    */
   declares: {
     protocol: `>=${PROTOCOL} <${PROTOCOL + 1}`,
-    uses: ['selection:set', 'filters:set', 'state:keep', 'epics:read', 'steps:read', 'trackers:read', 'trackers:refresh', 'address:open', 'view:navigate', 'agents:message', 'inbox:person'],
+    uses: ['selection:set', 'filters:set', 'state:keep', 'epics:read', 'steps:read', 'spaces:read', 'trackers:read', 'trackers:refresh', 'address:open', 'view:navigate', 'agents:message', 'inbox:person'],
     storage: true,
     /*
      * For a host before the `project` mode above (protocol 2.29.0). "All epics" (protocol 2.9.0):

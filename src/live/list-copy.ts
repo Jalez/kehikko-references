@@ -1,5 +1,5 @@
 import { destination, escapeHtml, markdownRef, type Copyable, type Payload } from './copy.ts'
-import type { EpicsReading } from './epics.ts'
+import { spacesOfEpics, type EpicsReading, type SpaceReach } from './epics.ts'
 import { handle, type Suggestion } from './review.ts'
 
 /**
@@ -18,11 +18,13 @@ import { handle, type Suggestion } from './review.ts'
  * GitLab as the row shows them, and `#41` on GitHub, where this list draws
  * `gh#41` only to tell the two trackers apart. The link says which repository.
  *
- * A space is an epic of the project, read with `askEpics` (the same reading as
- * the selection menu's "In epics"), and a reference is in it by the same rule:
- * the epic names it, or names an issue a change closes or is part of. A
- * reference in two spaces is under both; one in none is under "Not in any
- * space", last. Spaces come in the project's order, references in the list's.
+ * A space is one of the project's tree, at any depth, read with `askEpics`
+ * (the same reading as the selection menu's "In epics"), and a reference is in
+ * the deepest spaces that name it (`placesOf`): the space names it, or names an
+ * issue a change closes or is part of. The heading is the space's whole path,
+ * `a › b › c`. A reference in two spaces is under both; one in none is under
+ * "Not in any space", last. Spaces come in the tree's order, references in the
+ * list's.
  * With no reading (no host, or it would not list the epics) the list has no
  * headings.
  *
@@ -44,6 +46,8 @@ export interface Listed extends Copyable {
 /** One heading and its lines. `title` is null for a list with no headings. */
 export interface Group<Row extends Listed = Listed> {
   title: string | null
+  /** The space's path, top-level space first; absent for "Not in any space" and a list with no headings. */
+  path?: string[]
   rows: Row[]
 }
 
@@ -60,37 +64,71 @@ export function forgeRef(row: Pick<Listed, 'ref' | 'origin'>): string {
 /** The refs a row is reached through: its own, and the issues it is part of or closes. */
 const reachOf = (row: Pick<Listed, 'ref' | 'partOf' | 'closes'>) => [row.ref, ...(row.partOf ?? []), ...(row.closes ?? [])]
 
+/** The spaces of a reading, at every depth in tree order: the host's tree, or the epics and their parts. */
+export const spacesIn = (reading: EpicsReading): SpaceReach[] => reading.spaces ?? spacesOfEpics(reading.epics)
+
+/** A space's path in words, `a › b › c`. */
+export const SPACE_SEP = ' › '
+export const pathSaid = (space: Pick<SpaceReach, 'names'>): string => space.names.join(SPACE_SEP)
+
 /**
- * The spaces a row is in, by the same rule as the headings: the epic's title, and `› part` for each
- * part that names it. The Space column draws these. None with no reading.
+ * A path in words that fits `room` characters: whole when it fits, else its middle given up for `…` (the top-level
+ * space and the deepest one kept, `a › … › c`), else `… › c`. What is still too long is cut by the cell with an
+ * ellipsis; the whole path is always the tooltip. Pure.
  */
-export function spacesOf(row: Pick<Listed, 'ref' | 'partOf' | 'closes'>, reading: EpicsReading | null): string[] {
-  if (!reading) return []
-  const reach = reachOf(row)
-  const out: string[] = []
-  for (const epic of reading.epics) {
-    if (!reach.some((one) => epic.refs.includes(one))) continue
-    const title = epic.title.replace(/\s+/g, ' ').trim() || epic.slug
-    const parts = epic.parts.filter((part) => part.heading && reach.some((one) => part.refs.includes(one)))
-    if (parts.length) for (const part of parts) out.push(`${title} › ${part.heading.replace(/\s+/g, ' ').trim()}`)
-    else out.push(title)
-  }
-  return [...new Set(out)]
+export function shortPath(names: readonly string[], room: number): string {
+  const whole = names.join(SPACE_SEP)
+  if (whole.length <= room || names.length < 2) return whole
+  const last = names[names.length - 1]!
+  const ends = names.length > 2 ? `${names[0]}${SPACE_SEP}…${SPACE_SEP}${last}` : whole
+  if (ends.length <= room) return ends
+  return `…${SPACE_SEP}${last}`
 }
 
-/** The rows under a heading per space, in the project's order, then the ones in none. */
+/** About how many characters of a path fit in `px` pixels of the list's small type. */
+export const roomIn = (px: number): number => Math.max(4, Math.floor(px / 7))
+
+/**
+ * THE RULE for which spaces a row is in, at any depth: every space that names it, or names an issue it closes or is
+ * part of, less each one a space under it also names (a space includes everything under it, so the deepest says
+ * it). In tree order. The Space column, the sort by space, "Group by space" and the copy by space all read this.
+ */
+export function placesOf(row: Pick<Listed, 'ref' | 'partOf' | 'closes'>, reading: EpicsReading | null): SpaceReach[] {
+  if (!reading) return []
+  const reach = reachOf(row)
+  const named = spacesIn(reading).filter((space) => reach.some((one) => space.refs.includes(one)))
+  const under = (deep: SpaceReach, top: SpaceReach) =>
+    deep.ids.length > top.ids.length && top.ids.every((id, at) => deep.ids[at] === id)
+  return named.filter((space) => !named.some((other) => under(other, space)))
+}
+
+/** The spaces a row is in, as paths in words (`placesOf`). The Space column draws these. None with no reading. */
+export function spacesOf(row: Pick<Listed, 'ref' | 'partOf' | 'closes'>, reading: EpicsReading | null): string[] {
+  return [...new Set(placesOf(row, reading).map(pathSaid))]
+}
+
+/**
+ * The rows under a heading per space (`placesOf`), in the project's tree order, then the ones in none under
+ * "Not in any space". A row in two spaces is under both. Each group carries the space's path in words.
+ */
 export function groupBySpace<Row extends Listed>(rows: readonly Row[], reading: EpicsReading | null): Group<Row>[] {
   if (!reading) return rows.length ? [{ title: null, rows: [...rows] }] : []
-  const placed = new Set<string>()
-  const groups: Group<Row>[] = []
-  for (const epic of reading.epics) {
-    const named = new Set(epic.refs)
-    const inIt = rows.filter((row) => reachOf(row).some((one) => named.has(one)))
-    if (!inIt.length) continue
-    for (const row of inIt) placed.add(row.ref)
-    groups.push({ title: epic.title.replace(/\s+/g, ' ').trim() || epic.slug, rows: inIt })
+  const order = spacesIn(reading)
+  const byKey = new Map<string, Row[]>()
+  const rest: Row[] = []
+  for (const row of rows) {
+    const places = placesOf(row, reading)
+    if (!places.length) rest.push(row)
+    for (const place of places) {
+      const key = place.ids.join('/')
+      byKey.set(key, [...(byKey.get(key) ?? []), row])
+    }
   }
-  const rest = rows.filter((row) => !placed.has(row.ref))
+  const groups: Group<Row>[] = []
+  for (const space of order) {
+    const inIt = byKey.get(space.ids.join('/'))
+    if (inIt) groups.push({ title: pathSaid(space), path: space.names, rows: inIt })
+  }
   if (rest.length) groups.push({ title: NO_SPACE, rows: rest })
   return groups
 }

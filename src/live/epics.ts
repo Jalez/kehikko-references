@@ -31,10 +31,104 @@ export interface EpicReach {
   parts: { id: string; heading: string; refs: string[] }[]
 }
 
-/** What one asking found. `open` is the epic the page stands on, or null. */
+/**
+ * One space of the project's tree, at any depth, with the refs it names itself. `ids` is its path, top-level space
+ * first (Root, the project itself, is no entry); `names` the same path in words.
+ */
+export interface SpaceReach {
+  ids: string[]
+  names: string[]
+  refs: string[]
+}
+
+/**
+ * What one asking found. `open` is the epic the page stands on, or null. `spaces` is every space of the project in
+ * tree order, at every depth: from the host's tree (`spaces.tree`) where it answers, else the epics and their parts.
+ */
 export interface EpicsReading {
   open: string | null
   epics: EpicReach[]
+  spaces?: SpaceReach[]
+}
+
+/** One node of `spaces.tree`, as much of it as this page reads. */
+interface TreeNode {
+  id: string
+  name: string
+  children: TreeNode[]
+}
+
+/** `spaces.tree`'s nodes, read leniently: a node without an id is not a space, and neither is what is under it. */
+export function treeNodes(answer: unknown): TreeNode[] {
+  const read = (list: unknown): TreeNode[] =>
+    (Array.isArray(list) ? list : []).flatMap((one) =>
+      isObject(one) && text(one.id) ? [{ id: text(one.id), name: text(one.name) || text(one.id), children: read(one.children) }] : [],
+    )
+  return isObject(answer) ? read(answer.tree) : []
+}
+
+/** Where each epic and part is held now (`spaces.tree`'s `holds`), by `epic/part` (`epic` alone for the epic). */
+function holdsOf(answer: unknown): Map<string, string[]> {
+  const out = new Map<string, string[]>()
+  if (!isObject(answer) || !Array.isArray(answer.holds)) return out
+  for (const one of answer.holds) {
+    if (!isObject(one) || !text(one.epic)) continue
+    const path = strings(one.path)
+    if (path.length) out.set(text(one.part) ? `${text(one.epic)}/${text(one.part)}` : text(one.epic), path)
+  }
+  return out
+}
+
+const keyOf = (ids: readonly string[]) => ids.join('/')
+
+/**
+ * Every space of the tree in tree order (a space before what is under it), each with the refs it names itself: what
+ * its own plans name (`ownRefs`, by path), and what the epic or part held at that path names. Pure.
+ */
+export function spacesIn(
+  tree: readonly TreeNode[],
+  epics: readonly EpicReach[],
+  holds: ReadonlyMap<string, string[]>,
+  ownRefs: ReadonlyMap<string, readonly string[]>,
+): SpaceReach[] {
+  const held = new Map<string, Set<string>>()
+  const add = (path: readonly string[], refs: readonly string[]) => {
+    const key = keyOf(path)
+    const set = held.get(key) ?? new Set<string>()
+    for (const ref of refs) set.add(ref)
+    held.set(key, set)
+  }
+  /* An epic keeps every ref it names, its parts' too: the deepest space that names a ref says it (`placesOf`), and a
+     part with no space of its own in the tree still leaves its refs in the epic. */
+  for (const epic of epics) {
+    add(holds.get(epic.slug) ?? [epic.slug], epic.refs)
+    for (const part of epic.parts) add(holds.get(`${epic.slug}/${part.id}`) ?? [epic.slug, part.id], part.refs)
+  }
+  const out: SpaceReach[] = []
+  const walk = (nodes: readonly TreeNode[], ids: string[], names: string[]) => {
+    for (const node of nodes) {
+      const path = [...ids, node.id]
+      const words = [...names, node.name.replace(/\s+/g, ' ').trim() || node.id]
+      const refs = new Set([...(held.get(keyOf(path)) ?? []), ...(ownRefs.get(keyOf(path)) ?? [])])
+      out.push({ ids: path, names: words, refs: [...refs] })
+      walk(node.children, path, words)
+    }
+  }
+  walk(tree, [], [])
+  return out
+}
+
+/** The spaces when the host gives no tree: each epic, and each of its parts under it. */
+export function spacesOfEpics(epics: readonly EpicReach[]): SpaceReach[] {
+  return epics.flatMap((epic) => {
+    const title = epic.title.replace(/\s+/g, ' ').trim() || epic.slug
+    return [
+      { ids: [epic.slug], names: [title], refs: epic.refs },
+      ...epic.parts
+        .filter((part) => part.heading)
+        .map((part) => ({ ids: [epic.slug, part.id], names: [title, part.heading.replace(/\s+/g, ' ').trim()], refs: part.refs })),
+    ]
+  })
 }
 
 /** The row's facts this reads: its ref and the issues it is part of or closes. */
@@ -116,7 +210,43 @@ export async function askEpics(
       return { ...one, refs }
     }),
   )
-  return { ok: true, reading: { open, epics } }
+  return { ok: true, reading: { open, epics, spaces: await askTree(ask, epics, namedBy) } }
+}
+
+/**
+ * The project's spaces at every depth (`spaces.tree`), and for each space under a top-level one, what its own plans
+ * name (`steps.list { space }`). A host that will not answer the tree leaves the epics and their parts as the spaces;
+ * a space whose plans could not be read counts with what its epic or part names.
+ */
+async function askTree(ask: Ask, epics: readonly EpicReach[], namedBy: (steps: unknown, epic: unknown) => string[]): Promise<SpaceReach[]> {
+  let answer: unknown
+  try {
+    answer = await ask('spaces.tree', {})
+  } catch {
+    return spacesOfEpics(epics)
+  }
+  const tree = treeNodes(answer)
+  if (!tree.length) return spacesOfEpics(epics)
+  const deep: string[][] = []
+  const walk = (nodes: readonly TreeNode[], ids: string[]) => {
+    for (const node of nodes) {
+      const path = [...ids, node.id]
+      if (path.length > 1) deep.push(path)
+      walk(node.children, path)
+    }
+  }
+  walk(tree, [])
+  const own = new Map<string, string[]>()
+  await Promise.all(
+    deep.map(async (path) => {
+      try {
+        own.set(keyOf(path), namedBy(await ask('steps.list', { space: path }), null))
+      } catch {
+        /* What its epic or part names is still known. */
+      }
+    }),
+  )
+  return spacesIn(tree, epics, holdsOf(answer), own)
 }
 
 /**

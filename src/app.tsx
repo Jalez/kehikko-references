@@ -16,7 +16,8 @@ import { epicsFor, type EpicsReading, type EpicsState } from '@/live/epics.ts'
 import { withContributions } from '@/live/ties.ts'
 import { LOADING_REFERENCES, drawnOf } from '@/live/drawn.ts'
 import { declaresFooter, footerItems, footerPressed } from '@/live/footer.ts'
-import { DEFAULT_ORDER, order, orderItem, orderPressed, type Ordering } from '@/live/order.ts'
+import { DEFAULT_ORDER, groupItem, groupPressed, order, orderItem, orderPressed, type Ordering } from '@/live/order.ts'
+import { groupBySpace } from '@/live/list-copy.ts'
 import {
   KEHIKKO,
   PICKED,
@@ -119,6 +120,8 @@ export function App() {
    * switch (`kehikot.header`), which costs no row of its own.
    */
   const [ordering, setOrdering] = useState<Ordering>(DEFAULT_ORDER)
+  /* "Group by space": a heading per space in the list itself (`groupBySpace`, the copy's rule). Kept with the order. */
+  const [grouped, setGrouped] = useState(false)
   const [landedOn, setLandedOn] = useState<string | null>(null)
   /**
    * Why the last `filters.set` did not take, if it did not.
@@ -190,6 +193,8 @@ export function App() {
     loading,
   } = useKehikot(ID, onGoto, ({ item, value, place, carried }) => {
     if (place === 'footer') return footerPress.current(item, value, carried)
+    const group = groupPressed(item, value)
+    if (group !== null) return void setGrouped(group)
     const asked = orderPressed(item, value)
     if (!asked) return `Nothing here sorts by ${String(value)}.`
     setOrdering(asked)
@@ -308,8 +313,8 @@ export function App() {
    * also the one thing written back to be remembered.
    */
   useEffect(() => {
-    header([orderItem(ordering)])
-  }, [ordering, header])
+    header([orderItem(ordering), groupItem(grouped)])
+  }, [ordering, grouped, header])
 
   /**
    * What this page says about being read again, which is the whole of the
@@ -541,6 +546,7 @@ export function App() {
     setOrdering(remembered.ordering)
     setSeenBook(remembered.seen ?? {})
     setWithStack(remembered.stack === true)
+    setGrouped(remembered.grouped === true)
     setQuietBook(remembered.quiet ?? {})
   }, [kept])
 
@@ -562,7 +568,7 @@ export function App() {
    */
   useEffect(() => {
     if (restored.current === undefined) return
-    const now = writing({ ordering, seen: seenBook, stack: withStack, quiet: quietBook })
+    const now = writing({ ordering, seen: seenBook, stack: withStack, quiet: quietBook, grouped })
     /* Nothing is sent when the settings are still exactly what the host handed
        back. Restoring them sets state, which runs this effect, which would
        otherwise write the same string back on every single load — a call whose
@@ -571,7 +577,7 @@ export function App() {
     if (now === restored.current) return
     restored.current = now
     keep(now, 400)
-  }, [ordering, seenBook, withStack, quietBook, keep])
+  }, [ordering, seenBook, withStack, quietBook, grouped, keep])
 
   /**
    * The plain click: this row becomes the whole selection.
@@ -628,6 +634,11 @@ export function App() {
      — a filter does not care about position and an order does not remove
      anything — so the cheaper arrangement is simply the right one. */
   const shown = useMemo(() => order(sift(rows, sifting), ordering), [rows, sifting, ordering])
+  /* Under a heading per space when "Group by space" is on and the spaces are read; null draws the list as one. */
+  const spaceGroups = useMemo(
+    () => (grouped && where === 'hosted' && spacesKept ? groupBySpace(shown, spacesKept) : null),
+    [grouped, where, spacesKept, shown],
+  )
 
   /* What the parts focus is doing to that list — which parts, and how many
      rows the rest of the narrowing would have drawn — or `null` when no part
@@ -1152,7 +1163,7 @@ export function App() {
           oneUp ? (
             <OneUp rows={ordered} unseen={unseen} selection={selection} onPick={pick} onAt={onCardAt} />
           ) : (
-            <ReferenceList rows={shown} landedOn={landedOn} selection={selection} onPick={pick} onToggle={toggle} onOpenLink={openAddress} fresh={fresh} onSeen={onSeen} />
+            <ReferenceList rows={shown} groups={spaceGroups} landedOn={landedOn} selection={selection} onPick={pick} onToggle={toggle} onOpenLink={openAddress} fresh={fresh} onSeen={onSeen} />
           )
         )}
       </div>

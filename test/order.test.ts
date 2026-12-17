@@ -18,7 +18,7 @@ import { row } from './fixtures.ts'
  * came in. Both are stated in prose in `order.ts` and prose is not enforcement.
  */
 
-const EVERY: Ordering[] = ['moved', 'stale', 'ref', 'state', 'kind']
+const EVERY: Ordering[] = ['moved', 'stale', 'ref', 'state', 'kind', 'space']
 
 /** A reading with GitLab and GitHub rows in it, some deliberately damaged. */
 const READING = [
