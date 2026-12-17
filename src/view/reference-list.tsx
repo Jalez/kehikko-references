@@ -4,6 +4,7 @@ import type { AddressOpenResult } from 'kehikot-module-protocol'
 import { LIST_CONTAINER, needsOf, rowLayout } from '@/live/columns.ts'
 import { cn } from '@/lib/utils'
 import type { Reference } from '@/live/reference.ts'
+import { NO_SPACE, roomIn, shortPath, type Group } from '@/live/list-copy.ts'
 import { ReferenceRow } from './reference-row.tsx'
 
 /**
@@ -23,6 +24,7 @@ import { ReferenceRow } from './reference-row.tsx'
  */
 export function ReferenceList({
   rows,
+  groups,
   landedOn,
   selection,
   onPick,
@@ -37,6 +39,11 @@ export function ReferenceList({
   /** A row's bell was pressed: its activity is seen. */
   onSeen?: (ref: string) => void
   rows: readonly Reference[]
+  /**
+   * "Group by space": the same rows under a heading per space (`groupBySpace`), drawn at every width — the
+   * Space column drops under 380 pixels, the headings never do. Null or absent: one list, no headings.
+   */
+  groups?: readonly Group<Reference>[] | null
   /** The list's width in CSS pixels, when the caller knows it (a test); otherwise measured here. */
   width?: number
   landedOn: string | null
@@ -106,9 +113,25 @@ export function ReferenceList({
       data-titled={layout.titled ? 'true' : 'false'}
       className={cn(LIST_CONTAINER, 'divide-border')}
     >
-      {rows.map((row) => (
+      {(groups ?? [{ title: null, rows: [...rows] }]).flatMap((group) => [
+        ...(group.title === null
+          ? []
+          : [
+              <li
+                key={`space:${group.title}`}
+                role="row"
+                data-space-heading={group.title}
+                className="sticky top-0 z-10 flex min-w-0 items-center bg-muted/80 px-2 py-0.5 text-xs font-medium text-muted-foreground backdrop-blur"
+              >
+                <span role="rowheader" aria-label={group.title} title={group.title === NO_SPACE ? undefined : group.title} className="min-w-0 truncate">
+                  {group.path ? shortPath(group.path, roomIn((width ?? measured ?? 640) - 40)) : group.title}
+                </span>
+                <span aria-hidden="true" className="ml-auto pl-2 tabular-nums">{group.rows.length}</span>
+              </li>,
+            ]),
+        ...group.rows.map((row) => (
         <ReferenceRow
-          key={row.key}
+          key={group.title === null ? row.key : `${group.title}:${row.key}`}
           row={row}
           landed={row.ref === landedOn}
           selected={picked.has(row.ref)}
@@ -119,7 +142,8 @@ export function ReferenceList({
           fresh={fresh?.has(row.ref) ?? false}
           onSeen={onSeen}
         />
-      ))}
+        )),
+      ])}
     </ul>
     </div>
   )

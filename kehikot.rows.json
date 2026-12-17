@@ -27,6 +27,10 @@
           {
             "id": "kind",
             "label": "Kind"
+          },
+          {
+            "id": "space",
+            "label": "Space"
           }
         ],
         "agents": true
@@ -113,6 +117,10 @@
           {
             "id": "kind",
             "label": "Kind"
+          },
+          {
+            "id": "space",
+            "label": "Space"
           }
         ],
         "agents": true
@@ -218,6 +226,10 @@
           {
             "id": "kind",
             "label": "Kind"
+          },
+          {
+            "id": "space",
+            "label": "Space"
           }
         ],
         "agents": true

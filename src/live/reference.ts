@@ -194,10 +194,14 @@ export interface Reference {
    */
   unreadable: boolean
   /**
-   * The spaces that name it, `Epic › part` (`spacesOf` in `list-copy.ts`), decorated by the page once
-   * the spaces are read. Absent until then. Jalez/kehikko#880.
+   * The spaces that name it, each its whole path `a › b › c` at any depth (`spacesOf` in `list-copy.ts`),
+   * decorated by the page once the spaces are read. Absent until then. Jalez/kehikko#880.
    */
   spaces?: string[]
+  /** The first of those spaces' path, top-level space first, for drawing it shortened. */
+  spacePath?: string[]
+  /** Where the first of them comes in the project's tree, for "Sort by Space". Absent: in no space. */
+  spaceAt?: number
   /**
    * Who could review it and which rule picked them (`review.ts`), decorated by the page: the summary's
    * rules for every change, the rest for the rows asked about (`enrich.ts`). Absent: not worked out.

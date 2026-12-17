@@ -44,6 +44,9 @@ import type { Reference } from './reference.ts'
  *   the top of the list is the part that is still moving.
  * - `kind` — issues before changes. The coarsest split there is, and the one
  *   people describe out loud as "the issues and then the MRs".
+ * - `space` — in the project's tree order of the space each is in (`spaceAt`,
+ *   the first of the deepest spaces that name it, `placesOf` in `list-copy.ts`),
+ *   and the ones in no space last, as "Not in any space" is last.
  *
  * ## Where a missing value goes, and why it is not the extreme
  *
@@ -73,7 +76,7 @@ import type { Reference } from './reference.ts'
  * random tiebreak would silently take it away.
  */
 
-export type Ordering = 'moved' | 'stale' | 'ref' | 'state' | 'kind'
+export type Ordering = 'moved' | 'stale' | 'ref' | 'state' | 'kind' | 'space'
 
 export const DEFAULT_ORDER: Ordering = 'moved'
 
@@ -84,6 +87,7 @@ export const ORDER_LABELS: Record<Ordering, string> = {
   ref: 'Number',
   state: 'State',
   kind: 'Kind',
+  space: 'Space',
 }
 
 /** Every order, in the sequence the View menu lists them. */
@@ -93,7 +97,7 @@ export const ORDERS = Object.keys(ORDER_LABELS) as Ordering[]
 export const ORDER_ITEM = 'order'
 
 /**
- * The order as the container's View menu: one switch, five options.
+ * The order as the container's View menu: one switch, six options.
  *
  * The order used to be five buttons on a row of column headings, and that row
  * cost a line of height at every width for controls that are used once. A
@@ -189,6 +193,21 @@ const COMPARE: Record<Ordering, (a: Reference, b: Reference) => number> = {
   /* Issues first, because that is the order people say it in — "the issues and
      then the MRs" — and because an issue is the thing a change is usually about. */
   kind: (a, b) => (a.kind === b.kind ? 0 : a.kind === 'issue' ? -1 : 1),
+  /* In no space is last, like "Not in any space"; spaces in the tree's order. */
+  space: (a, b) => (a.spaceAt ?? Number.MAX_SAFE_INTEGER) - (b.spaceAt ?? Number.MAX_SAFE_INTEGER),
+}
+
+/** The header toggle that puts the list under a heading per space. */
+export const GROUP_ITEM = 'group'
+
+/** "Group by space", the View menu's toggle. */
+export function groupItem(grouped: boolean): HeaderItemInput {
+  return { kind: 'toggle', id: GROUP_ITEM, label: 'Group by space', checked: grouped, agents: true }
+}
+
+/** Whether a press turns grouping on or off, or `null` when it is not this toggle's. */
+export function groupPressed(item: string, value: unknown): boolean | null {
+  return item === GROUP_ITEM && typeof value === 'boolean' ? value : null
 }
 
 /**

@@ -74,7 +74,10 @@ type Answer = { ok: true; data: unknown } | { ok: false; reason?: 'failed' | 'un
 function stubDoor(answers: Record<string, Answer | 'hold'>, refresh: Answer | 'hold' = REFRESHED) {
   const seen: { project: string | null }[] = []
   /* Other questions a case wants answered at once, by method; every other one waits for `host.answer`. */
-  const also: Record<string, (params: Record<string, unknown>) => Answer> = {}
+  /* A host with no tree of spaces says so (`spaces.tree` came with 3.42.0): the epics are the spaces then. */
+  const also: Record<string, (params: Record<string, unknown>) => Answer> = {
+    'spaces.tree': () => ({ ok: false, reason: 'unknown-method', error: 'This host has no tree of spaces.' }),
+  }
   return { seen, reads: () => seen.length, answers, refresh, also }
 }
 type Door = ReturnType<typeof stubDoor>
@@ -755,7 +758,7 @@ describe('the order lives in the View menu, not on a row of its own', () => {
     const host = await open()
     const item = sortedBy(host)
     expect(item?.value).toBe('moved')
-    expect(item?.options.map((o) => o.id)).toEqual(['moved', 'stale', 'ref', 'state', 'kind'])
+    expect(item?.options.map((o) => o.id)).toEqual(['moved', 'stale', 'ref', 'state', 'kind', 'space'])
   })
 
   test('draws no sort buttons and no heading row of columns', async () => {
