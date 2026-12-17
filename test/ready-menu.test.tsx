@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { act, fireEvent, render } from '@testing-library/react'
 
 import { collect } from '@/live/collect.ts'
-import type { Copied } from '@/live/copy.ts'
+import { copiedSaid, type Copied } from '@/live/copy.ts'
 import { ItemMenu } from '@/view/item-menu.tsx'
 import { row } from './fixtures.ts'
 
@@ -36,5 +36,10 @@ describe('Copy ready for review', () => {
     expect(item().getAttribute('title')).toContain('Nothing shown is ready for review')
     fireEvent.click(item())
     expect(pressed).toBe(0)
+  })
+
+  test('what it left out is said beside what it copied, or that nothing was copied', () => {
+    expect(copiedSaid({ count: 3, stacks: 0, left: { short: '1 blocked, 2 not known', full: '' } })).toBe('Copied 3 · 1 blocked, 2 not known')
+    expect(copiedSaid({ count: 0, stacks: 0, left: { short: '2 not known', full: '' } })).toBe('Nothing copied · 2 not known')
   })
 })

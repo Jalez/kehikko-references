@@ -8,7 +8,7 @@ import type { Reference } from './reference.ts'
  *
  * - **Updated within** — 30 min, 1 h, 6 h, today, or a span typed into the
  *   query as `updated:90m`, `updated:2h`, `updated:3d`.
- * - **My role** — assignee, reviewer (asked or done).
+ * - **My role** — my changes (the ones I opened, #89), assignee, reviewer (asked or done).
  *
  * Within a kind, any switch on is enough: assignee and reviewer is "either
  * role", and two spans on is the wider one, which is what "updated in 6 h or in
@@ -39,6 +39,7 @@ export const SPANS: readonly { id: string; label: string; said: string; span: Sp
 /** The role switches. `reviewer` is asked or done: somebody who reviewed still has new commits to look at. */
 export const ASSIGNEE = 'assignee'
 export const REVIEWER = 'reviewer'
+export const MY_CHANGES = 'my-changes'
 
 /** The instant a span reaches back to, in milliseconds. */
 export function cutoffOf(span: Span, now: number): number {
@@ -99,10 +100,7 @@ export function latest(...instants: (string | null | undefined)[]): string | und
   return best
 }
 
-/** The words for the roles switched on, for the heading: `assignee`, `reviewer`, `assignee or reviewer`. */
-export function rolesSaid(assignee: boolean, reviewer: boolean): string | null {
-  if (assignee && reviewer) return 'assignee or reviewer'
-  if (assignee) return 'assignee'
-  if (reviewer) return 'reviewer'
-  return null
+/** The words for the roles switched on, for the heading: `my changes`, `assignee or reviewer`. */
+export function rolesSaid(on: { author: boolean; assignee: boolean; reviewer: boolean }): string | null {
+  return [on.author && 'my changes', on.assignee && 'assignee', on.reviewer && 'reviewer'].filter(Boolean).join(' or ') || null
 }

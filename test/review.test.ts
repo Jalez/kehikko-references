@@ -56,9 +56,75 @@ describe('ready for review', () => {
     }
   })
 
+  test('a canceled pipeline is left out, like a failed one', () => {
+    expect(readyForReview(one({ pipeline: 'canceled' }))).toEqual({ ready: false, why: 'its pipeline was canceled' })
+  })
+
+  test('an unresolved thread waits on its author', () => {
+    expect(readyForReview(one({ discussions: { resolved: 3, unresolved: 1 } }))).toEqual({ ready: false, why: 'waiting on its author: 1 unresolved thread' })
+  })
+
+  test('a label saying it is ready overrides no blocker', () => {
+    for (const blocker of [{ review: 'approved' }, { review: 'changes-requested' }, { pipeline: 'failed' }, { pipeline: 'canceled' }, { discussions: { resolved: 0, unresolved: 2 } }]) {
+      expect(readyForReview(one({ labels: ['ready for review'], ...blocker })).ready).toBe(false)
+    }
+  })
+
   test('a label saying it is ready, or needs review, is the tracker’s yes', () => {
     expect(readyForReview(one({ labels: ['needs-review'], pipeline: 'running' }))).toEqual({ ready: true, why: 'labelled needs-review' })
     expect(readyForReview(one({ labels: ['workflow::ready for review'] })).why).toBe('labelled workflow::ready for review')
+  })
+})
+
+describe('as it stands now', () => {
+  const pushed = '2026-08-21T10:00:00Z'
+  const merges = { at: 'merges', headAt: pushed, changedAt: pushed } as const
+  const now = (more: Record<string, unknown> = {}) => one({ lastPushAt: pushed, baseBranch: 'main', reviewers: [], discussions: { resolved: 0, unresolved: 0 }, ...more })
+
+  test('merging, it is ready; in conflict, it waits on its author', () => {
+    expect(readyForReview(now(), merges).ready).toBe(true)
+    expect(readyForReview(now(), { ...merges, at: 'conflicts' })).toEqual({ ready: false, why: 'waiting on its author: conflicts with main' })
+  })
+
+  test('not checked, or pushed to since the reading: not known, never ready', () => {
+    expect(readyForReview(now(), { at: 'unknown', why: 'not checked' })).toEqual({ ready: false, unknown: true, why: 'not checked' })
+    expect(readyForReview(now(), { ...merges, headAt: '2026-08-21T11:00:00Z' })).toEqual({ ready: false, unknown: true, why: 'pushed to since it was last read' })
+    for (const unread of ['lastPushAt', 'reviewers', 'discussions']) {
+      expect(readyForReview(now({ [unread]: undefined }), merges)).toMatchObject({ ready: false, unknown: true })
+    }
+  })
+
+  test('a blocker is said even where the check failed', () => {
+    expect(readyForReview(now({ draft: true }), { at: 'unknown', why: 'not checked' })).toEqual({ ready: false, why: 'draft' })
+  })
+})
+
+describe('first review, or again', () => {
+  const before = '2026-08-20T10:00:00Z'
+  const pushed = '2026-08-21T10:00:00Z'
+  const bo = { login: 'bo', state: 'commented', reviewedAt: before }
+
+  test('new commits after a person’s review: again, naming the latest of them', () => {
+    const ann = { login: 'cy', state: 'changes', reviewedAt: '2026-08-19T10:00:00Z' }
+    expect(readyForReview(one({ reviewers: [ann, bo], lastPushAt: pushed }))).toMatchObject({ ready: true, again: 'bo' })
+  })
+
+  test('a bot’s review makes it no re-review', () => {
+    const said = readyForReview(one({ reviewers: [{ ...bo, login: 'helper[bot]' }], lastPushAt: pushed }))
+    expect(said.ready).toBe(true)
+    expect(said.again).toBeUndefined()
+  })
+
+  test('only the target merged in since: nothing new, so changes asked for still wait on the author', () => {
+    const live = { at: 'merges', headAt: pushed, changedAt: '2026-08-19T10:00:00Z' } as const
+    expect(readyForReview(one({ reviewers: [{ ...bo, state: 'changes' }], discussions: { resolved: 0, unresolved: 0 }, lastPushAt: pushed }), live)).toEqual({ ready: false, why: 'waiting on its author: changes requested' })
+    expect(readyForReview(one({ reviewers: [bo], discussions: { resolved: 0, unresolved: 0 }, lastPushAt: pushed }), live)).toEqual({ ready: false, why: 'reviewed, nothing new since' })
+  })
+
+  test('reviewed with nothing new, and another person still asked: a first review for them', () => {
+    const said = readyForReview(one({ reviewers: [{ ...bo, reviewedAt: pushed }, { login: 'cy', state: 'requested' }], lastPushAt: before }))
+    expect(said).toMatchObject({ ready: true })
+    expect(said.again).toBeUndefined()
   })
 })
 

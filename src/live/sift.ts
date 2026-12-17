@@ -22,7 +22,7 @@ import {
   type Sighting,
 } from 'kehikot-module-protocol/facets'
 
-import { ASSIGNEE, REVIEWER, SPANS, activeAt, cutoffOf, rolesSaid, spanIn } from './only.ts'
+import { ASSIGNEE, MY_CHANGES, REVIEWER, SPANS, activeAt, cutoffOf, rolesSaid, spanIn } from './only.ts'
 import type { Reference } from './reference.ts'
 import { draftsShown, isDraft, type Drafts } from './review.ts'
 import type { RoleRefs } from './roles.ts'
@@ -326,7 +326,7 @@ export const PICKED = 'picked'
  */
 export const DRAFT_ONLY = 'drafts'
 export const NOT_DRAFT = 'not-drafts'
-export { ASSIGNEE, REVIEWER }
+export { ASSIGNEE, MY_CHANGES, REVIEWER }
 
 /**
  * The choice that shows every row: Everything in the scope, every other group
@@ -535,6 +535,7 @@ export function offer(
       { id: PICKED, label: `Picked here ${reach(selection)}` },
       ...(roles
         ? [
+            { id: MY_CHANGES, label: `My changes ${roles.author.length}` },
             { id: ASSIGNEE, label: `I’m assignee ${roles.assignee.length}` },
             { id: REVIEWER, label: `I’m reviewer ${roles.reviewer.length}` },
           ]
@@ -595,10 +596,11 @@ function onlyOf(on: ReadonlySet<string>, query: string, roles: RoleRefs | null, 
   const only: string[] = []
   const assignee = on.has(ASSIGNEE)
   const reviewer = on.has(REVIEWER)
+  const author = on.has(MY_CHANGES)
   let mine: string[] | null = null
-  if (roles && (assignee || reviewer)) {
-    mine = [...new Set([...(assignee ? roles.assignee : []), ...(reviewer ? roles.reviewer : [])])]
-    only.push(rolesSaid(assignee, reviewer)!)
+  if (roles && (assignee || reviewer || author)) {
+    mine = [...new Set([...(author ? roles.author : []), ...(assignee ? roles.assignee : []), ...(reviewer ? roles.reviewer : [])])]
+    only.push(rolesSaid({ author, assignee, reviewer })!)
   }
   const cutoffs: number[] = []
   const widest = SPANS.filter((one) => on.has(one.id)).sort((a, b) => cutoffOf(a.span, now) - cutoffOf(b.span, now))[0]

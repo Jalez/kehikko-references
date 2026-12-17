@@ -8,6 +8,7 @@ import { cutoffOf, spanIn } from '@/live/only.ts'
 import { roleRefs } from '@/live/roles.ts'
 import {
   ASSIGNEE,
+  MY_CHANGES,
   EVERYTHING,
   HIDE,
   KEHIKKO,
@@ -112,6 +113,12 @@ describe('my role', () => {
     expect(shown({ [KEHIKKO]: [ASSIGNEE] })).toEqual(['gh#4', 'gh#7'])
   })
 
+  test('my changes is the changes I opened, and narrows with the rest (#89)', () => {
+    expect(shown({ [KEHIKKO]: [MY_CHANGES] })).toEqual(['gh#2'])
+    expect(shown({ [KEHIKKO]: [MY_CHANGES, 'updated-1h'] })).toEqual([])
+    expect(siftingOf({ [KEHIKKO]: [MY_CHANGES] }, canvas).only).toEqual(['my changes'])
+  })
+
   test('both is either role', () => {
     expect(shown({ [KEHIKKO]: [ASSIGNEE, REVIEWER] })).toEqual(['gh#1', 'gh#2', 'gh#3', 'gh#4', 'gh#6', 'gh#7'])
   })
@@ -150,6 +157,7 @@ describe('the offer', () => {
     expect(only).toMatchObject({ label: 'Show only', kind: 'toggles' })
     expect(only.options).toEqual([
       { id: PICKED, label: 'Picked here 0' },
+      { id: MY_CHANGES, label: expect.stringMatching(/^My changes \d+$/) },
       { id: ASSIGNEE, label: 'I’m assignee 2' },
       { id: REVIEWER, label: 'I’m reviewer 4' },
       { id: 'updated-30m', label: 'Updated in 30 min 2' },

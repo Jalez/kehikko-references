@@ -2515,6 +2515,26 @@ describe('select all shown, and copy them as a list by space', () => {
   })
 })
 
+/** #89: with no answer on where a change stands now, "Copy ready for review" leaves the clipboard alone and says so. */
+describe('copy ready for review when nothing can be checked', () => {
+  test('nothing is written, and the footer says how many are not known', async () => {
+    const texts: string[] = []
+    ;(globalThis as Record<string, unknown>).ClipboardItem = undefined
+    Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void texts.push(t) } })
+    const now = { baseBranch: 'main', lastPushAt: '2026-08-21T10:00:00Z', reviewers: [], discussions: { resolved: 0, unresolved: 0 } }
+    const host = stubHost(stubDoor({ [PROJECT]: { ok: true, data: readingOf([row('!7', { title: 'ready', ...now })]) } }))
+    render(<App />)
+    act(() => host.greet(PROJECT))
+    await settle()
+    act(() => host.context(PROJECT, [], 'store', { scope: 'all' }))
+    await settle()
+    act(() => void fireEvent.contextMenu(document.querySelector('[data-ref="!7"]')!))
+    await act(async () => void fireEvent.click(document.querySelector('[data-action="ready-for-review"]')!))
+    await waitFor(() => expect(document.body.textContent).toContain('Nothing copied · 1 not known'))
+    expect(texts).toEqual([])
+  })
+})
+
 /**
  * "Copy all shown as a list" (#792 follow-up): the whole filtered list, however many, whatever is selected; the
  * selection's 32 does not hold it back.

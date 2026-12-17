@@ -269,8 +269,8 @@ export function ItemMenu({
             aria-disabled={ready.count === 0 ? 'true' : undefined}
             title={
               ready.count === 0
-                ? 'Nothing shown is ready for review: open, not a draft, not waiting on its author.'
-                : 'The open changes shown that are not drafts and not waiting on their author, by space, each with a suggested reviewer.'
+                ? 'Nothing shown is ready for review: open, not a draft, not approved, nothing waiting on its author.'
+                : 'The changes shown that need a review, by space, each with a reviewer. Checked as you press: one that conflicts with its target is left out.'
             }
             onClick={() => {
               if (ready.count === 0) return

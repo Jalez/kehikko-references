@@ -60,6 +60,7 @@ describe('roleRefs', () => {
       mine: ['gh#1', 'gh#2', 'gh#3'],
       assignee: ['gh#3'],
       reviewer: ['gh#1', 'gh#2'],
+      author: ['gh#2'],
     })
   })
 })

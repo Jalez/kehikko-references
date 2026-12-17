@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { collect } from '@/live/collect.ts'
 import { Enricher } from '@/live/enrich.ts'
 import type { EpicsReading } from '@/live/epics.ts'
-import { decorate, forReview, picked } from '@/live/for-review.ts'
+import { decorate, forReview, leftSaid, leftShort, myChanges, picked } from '@/live/for-review.ts'
+import type { Live, LiveReader } from '@/live/live-check.ts'
 import { row } from './fixtures.ts'
 
 /** Jalez/kehikko#880: the list for review, shared by the copy and the tool. */
@@ -46,26 +47,91 @@ describe('picking', () => {
 })
 
 describe('the list', () => {
-  test('grouped by space, a linked line each, with the suggested reviewer and its rule', async () => {
-    const got = await forReview(rows, { ids: ['!4916', '!5723', '!4798'] }, spaces, enricher())
+  test('grouped by space, a linked line each, with the suggested reviewer and no word on why', async () => {
+    const got = await forReview(rows, { ids: ['!4916', '!5723', '!4798'] }, spaces, enricher(), null)
     expect(got.payload.plain).toBe(
       [
         '### Tool & Skill Catalog',
         '',
-        '- [!4916](https://g.test/4916) fix(tools): add an offered tool (suggested: @bo — assigned reviewer)',
-        '- [!5723](https://g.test/5723) feat(shared): a tool package (suggested: @team/catalog — code owner of a.ts)',
+        '- [!4916](https://g.test/4916) fix(tools): add an offered tool (suggested: @bo)',
+        '- [!5723](https://g.test/5723) feat(shared): a tool package (suggested: @team/catalog)',
         '',
         '### Bundles',
         '',
-        '- [!4798](https://g.test/4798) feat(agents): bundle tools (suggested: @team/catalog — code owner of a.ts)',
+        '- [!4798](https://g.test/4798) feat(agents): bundle tools (suggested: @team/catalog)',
       ].join('\n'),
     )
   })
 
   test('without an enricher, only what the summary says', async () => {
-    const got = await forReview(rows, { filter: 'ready-for-review' }, null, null)
-    expect(got.payload.plain).toContain('(suggested: @bo — assigned reviewer)')
+    const got = await forReview(rows, { ids: ['!4916', '!5723'] }, null, null, null)
+    expect(got.payload.plain).toContain('(suggested: @bo)')
     expect(got.payload.plain).toMatch(/feat\(shared\): a tool package$/)
+  })
+})
+
+describe('ready for review, as they stand now', () => {
+  const pushed = '2026-08-21T10:00:00Z'
+  const change = (n: number, more: Record<string, unknown> = {}) =>
+    row(`!${n}`, { title: `change ${n}`, url: `https://g.test/${n}`, authorLogin: 'ann', baseBranch: 'main', lastPushAt: pushed, discussions: { resolved: 0, unresolved: 0 }, reviewers: [{ login: 'bo', state: 'requested' }], ...more })
+  const now = collect([
+    change(1),
+    change(2, { reviewers: [{ login: 'cy', state: 'commented', reviewedAt: '2026-08-20T10:00:00Z' }] }),
+    change(3),
+    change(4),
+    change(5, { baseBranch: undefined }),
+    change(6, { pipeline: 'canceled' }),
+  ])
+  const merges: Live = { at: 'merges', headAt: pushed, changedAt: pushed }
+  const asked: string[][] = []
+  const live: LiveReader = async (asks) => {
+    asked.push(asks.map((one) => one.ref))
+    return new Map<string, Live>([['!1', merges], ['!2', merges], ['!3', { ...merges, at: 'conflicts' }]])
+  }
+
+  test('first reviews and re-reviews apart, each by space; a conflict and what is not known are beside the list, not in it', async () => {
+    const reading: EpicsReading = { open: null, epics: [{ slug: 'a', title: 'Auth', refs: ['!1', '!2', '!3'], parts: [] }] }
+    const got = await forReview(now, { filter: 'ready-for-review' }, reading, enricher(), live)
+    expect(got.payload.plain).toBe(
+      [
+        '## To review',
+        '',
+        '### Auth',
+        '',
+        '- [!1](https://g.test/1) change 1 (suggested: @bo)',
+        '',
+        '## To review again',
+        '',
+        '### Auth',
+        '',
+        '- [!2](https://g.test/2) change 2 (reviewed before by @cy)',
+      ].join('\n'),
+    )
+    expect(got.payload.html).toContain('<h2>To review again</h2><h3>Auth</h3>')
+    expect(leftSaid(got.blocked)).toBe('!3 (waiting on its author: conflicts with main)')
+    expect(leftSaid(got.unsure)).toBe('!4 (not checked), !5 (its target branch is not known)')
+    expect(leftShort(got)).toBe('1 blocked, 2 not known')
+    /* What the reading already blocks is not asked about. */
+    expect(asked).toEqual([['!1', '!2', '!3', '!4']])
+  })
+
+  test('no re-reviews: no heading over the spaces', async () => {
+    const got = await forReview(now.slice(0, 1), { filter: 'ready-for-review' }, null, null, live)
+    expect(got.payload.plain).toBe('- [!1](https://g.test/1) change 1 (suggested: @bo)')
+  })
+
+  test('nothing to check with, or a check that fails: nothing is said to be ready', async () => {
+    for (const reader of [null, () => Promise.reject(new Error('down'))] as (LiveReader | null)[]) {
+      const got = await forReview(now, { filter: 'ready-for-review' }, null, null, reader)
+      expect(got.rows).toEqual([])
+      expect(got.unsure).toHaveLength(5)
+    }
+  })
+
+  test('my changes are the ones the person opened; null where nobody knows who they are', () => {
+    const mine = collect([change(1, { myRoles: ['author'] }), change(2, { myRoles: ['assignee'] }), row('#3', { myRoles: ['author'] })])
+    expect(myChanges(mine)!.map((one) => one.ref)).toEqual(['!1'])
+    expect(myChanges(now)).toBeNull()
   })
 })
 

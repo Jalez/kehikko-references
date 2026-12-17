@@ -4,34 +4,38 @@ import { ID, VERSION } from '../manifest.ts'
 import { collect } from '../src/live/collect.ts'
 import { DETAIL_MOST, Enricher, type DetailAnswer } from '../src/live/enrich.ts'
 import { askEpics, namedBy, type EpicsReading } from '../src/live/epics.ts'
-import { FILTER_SAID, REVIEW_FILTERS, forReview, type Pick, type ReviewFilter } from '../src/live/for-review.ts'
+import { FILTER_SAID, REVIEW_FILTERS, forReview, leftSaid, myChanges, type Pick, type ReviewFilter } from '../src/live/for-review.ts'
+import { LIVE_MOST, type Live, type LiveAsk } from '../src/live/live-check.ts'
+import { checkLive } from './live.ts'
 import { readOwners } from './owners.ts'
 
 /**
  * This module's MCP door (Jalez/kehikko#880): one tool, `list_for_review`, the same list the page's
- * "Copy ready for review" copies — grouped by space, a linked line each, a suggested reviewer and
- * the rule that picked them — so an agent does not build it with a dozen tracker calls.
+ * "Copy ready for review" copies — grouped by space, a linked line each with a suggested reviewer, the
+ * ones reviewed before apart — so an agent does not build it with a dozen tracker calls.
  *
  * It reads what the page reads, from the host (`askHost`, protocol docs/server-ask.md): the shared
  * tracker reading (`tracker.get`, no tracker call: the host's stored reading), the spaces
  * (`epics.list`, `steps.list`, `epic.get`), and for the changes the summary names no reviewer for,
  * one `tracker.get({ refs, detail })` of at most `DETAIL_MOST` refs (`enrich.ts`). CODEOWNERS and
- * `git log` are read in the project's folder. It holds no credential and writes nothing.
+ * `git log` are read in the project's folder, and git is asked whether the ready ones merge right now
+ * (`live.ts`). It holds no credential and writes nothing.
  */
 
 export const TOOL = 'list_for_review'
 
-export const ABOUT = 'Issues & PRs: a list for review — changes grouped by space, a linked line each with a suggested reviewer and the rule that picked them.'
+export const ABOUT = 'Issues & PRs: a list for review — changes grouped by space, a linked line each with a suggested reviewer.'
 
 export function tools() {
   return [
     {
       name: TOOL,
       description: [
-        'The changes of a project as a list to ask for reviews with, in Markdown: a `### Space` heading per space (from the journey steps that name them), then `- [!4916](url) title (suggested: @login — rule)` per change.',
-        'Name the changes with `ids` (as the list writes them: `!4916`, `gh#41`, or `#41`), or narrow with `filter`: `ready-for-review` (the default: open, never a draft, never waiting on its author, the tracker’s labels first), `drafts`, `not-drafts`, `open`.',
+        'The changes of a project as a list to ask for reviews with, in Markdown: a `### Space` heading per space (from the journey steps that name them), then `- [!4916](url) title (suggested: @login)` per change. Ones a person reviewed before their newest commits come last, under `## To review again`, naming that reviewer.',
+        'Name the changes with `ids` (as the list writes them: `!4916`, `gh#41`, or `#41`), or narrow with `filter`: `ready-for-review` (the default), `drafts`, `not-drafts`, `open`; `mine` keeps the ones the person opened.',
+        'Ready for review: open, and nothing blocks it, whatever its labels say: not a draft, approved, waiting on its author, with changes requested, an unresolved thread, or failed or canceled CI, and no conflict with its target as git says now. One that could not be checked, or was pushed to since Kehikot read it, is named below the list and is not part of it: never ask for its review on this answer.',
         'Suggested reviewer: an assigned reviewer, else somebody who already reviewed or commented, else a code owner of its files (CODEOWNERS), else the most frequent other committer on its files (git log). Never the author or a bot.',
-        `Cost: no tracker call for the list; one detail read of at most ${DETAIL_MOST} changes the summary names no reviewer for, kept by the host and by this door until the change moves.`,
+        `Cost: no tracker call for the list; one detail read of at most ${DETAIL_MOST} changes the summary names no reviewer for, kept by the host and by this door until the change moves. Ready for review also asks git for the current heads of at most ${LIVE_MOST} changes.`,
       ].join(' '),
       inputSchema: {
         type: 'object',
@@ -40,6 +44,7 @@ export function tools() {
           epic: { type: 'string', description: 'Only this epic’s changes (its slug). Left out: the whole project’s reading.' },
           ids: { type: 'array', items: { type: 'string' }, maxItems: 64, description: 'The changes to list, by id. With ids, filter is ignored.' },
           filter: { type: 'string', enum: [...REVIEW_FILTERS], description: 'Which open changes, when no ids are named. Default ready-for-review.' },
+          mine: { type: 'boolean', description: 'Only the changes the person opened. Not with ids.' },
         },
         required: ['project'],
         additionalProperties: false,
@@ -54,6 +59,7 @@ export interface DoorDeps {
   ask(method: string, params: Record<string, unknown>, project: string): Promise<{ ok: true; data: unknown } | { ok: false; why: string }>
   project(args: Record<string, unknown>): Promise<{ ok: true; path: string } | { ok: false; why: string }>
   owners: typeof readOwners
+  live(project: string, asks: readonly LiveAsk[]): Promise<ReadonlyMap<string, Live>>
 }
 
 export const DEPS: DoorDeps = {
@@ -66,6 +72,7 @@ export const DEPS: DoorDeps = {
     return at.ok ? { ok: true, path: at.path } : { ok: false, why: at.why }
   },
   owners: readOwners,
+  live: checkLive,
 }
 
 /** One enricher per project for the life of this process: what it worked out is kept by ref and head. */
@@ -132,13 +139,18 @@ export async function listForReview(args: Record<string, unknown>, deps: DoorDep
   )
   const enricher = enricherFor(project, deps)
   const before = { ...enricher.spent }
-  const got = await forReview(rows, pick, spaces.ok ? (spaces.reading as EpicsReading) : null, enricher)
+  const mine = args.mine === true && !ids.length
+  const from = mine ? myChanges(rows) : rows
+  if (!from) throw new Error('Kehikot does not know who the person is on this tracker, so it cannot tell their changes. Ask without mine.')
+  const got = await forReview(from, pick, spaces.ok ? (spaces.reading as EpicsReading) : null, enricher, (asks) => deps.live(project, asks))
 
   const pending = missing.filter((one) => one.reason === 'pending').map((one) => String(one.ref))
   const said: string[] = []
   said.push(got.payload.plain || 'Nothing to list.')
   said.push('')
-  said.push(`${got.rows.length} ${got.rows.length === 1 ? 'change' : 'changes'}${ids.length ? ', as named' : `, ${FILTER_SAID[filter]}`}${epic ? `, in ${epic}` : ''}.`)
+  said.push(`${got.rows.length} ${got.rows.length === 1 ? 'change' : 'changes'}${ids.length ? ', as named' : `, ${FILTER_SAID[filter]}`}${mine ? ', opened by the person' : ''}${epic ? `, in ${epic}` : ''}.`)
+  if (got.blocked.length) said.push(`Left out, blocked as they stand now: ${leftSaid(got.blocked)}.`)
+  if (got.unsure.length) said.push(`Not in the list, could not be told: ${leftSaid(got.unsure)}.`)
   if (got.unknown.length) said.push(`Not in the reading: ${got.unknown.join(', ')}.${pending.length ? ' Kehikot is reading them; ask again in a minute.' : ''}`)
   if (!spaces.ok) said.push(`No spaces: ${spaces.why}`)
   const detail = enricher.spent.detail - before.detail
