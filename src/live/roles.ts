@@ -42,6 +42,8 @@ export interface RoleRefs {
   assignee: string[]
   /** Rows the person was asked to review or has reviewed: the "Show only" group's `I'm reviewer`. */
   reviewer: string[]
+  /** Changes the person opened: the "Show only" group's `My changes` (#89). */
+  author: string[]
 }
 
 /**
@@ -58,5 +60,6 @@ export function roleRefs(rows: readonly Reference[]): RoleRefs | null {
     reviewer: rows
       .filter((row) => row.myRoles?.some((role) => role === 'reviewer-asked' || role === 'reviewer-done'))
       .map((row) => row.ref),
+    author: rows.filter((row) => row.kind === 'change' && row.myRoles?.includes('author')).map((row) => row.ref),
   }
 }

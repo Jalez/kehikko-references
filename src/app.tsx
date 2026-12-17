@@ -44,7 +44,8 @@ import {
 import { stacksOf } from '@/live/stack.ts'
 import { payloadFor, ReadingUrls, StackChoice, takesCopyKey, useCopyMany } from '@/view/copy-many.tsx'
 import { Enricher } from '@/live/enrich.ts'
-import { decorate, forReview, picked } from '@/live/for-review.ts'
+import { decorate, forReview, leftShort, leftSaid, picked } from '@/live/for-review.ts'
+import { liveReader } from '@/wire/live.ts'
 import { ownersReader } from '@/wire/owners.ts'
 import { Heading } from '@/view/heading.tsx'
 import { CopyShownButton, SelectAllButton, SelectionMenu, type CopyShown, type SelectAll } from '@/view/selection-menu.tsx'
@@ -706,9 +707,9 @@ export function App() {
   const menuTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => void (menuTimer.current && clearTimeout(menuTimer.current)), [])
   const onMenuCopied = useCallback((copied: Copied | null) => {
-    setMenuSaid(copied ? { said: copiedSaid(copied), tooltip: copied.plain } : { said: MENU_REFUSED })
+    setMenuSaid(copied ? { said: copiedSaid(copied), tooltip: [copied.left?.full, copied.plain].filter(Boolean).join('\n\n') } : { said: MENU_REFUSED })
     if (menuTimer.current) clearTimeout(menuTimer.current)
-    menuTimer.current = setTimeout(() => setMenuSaid(null), copied && copied.stacks === 0 ? 2500 : 4000)
+    menuTimer.current = setTimeout(() => setMenuSaid(null), copied && copied.stacks === 0 && !copied.left ? 2500 : 6000)
   }, [])
 
   /**
@@ -839,16 +840,19 @@ export function App() {
     }
   }, [enricher, selected])
 
-  /* "Copy ready for review" (Jalez/kehikko#880): what the list shows, narrowed to ready, by space, with reviewers. */
+  /* "Copy ready for review" (Jalez/kehikko#880, #89): what the list shows, narrowed to ready as it stands now, by space,
+     with reviewers. Nothing ready leaves the clipboard as it was. */
   const readyShown = useMemo(() => picked(shown, { filter: 'ready-for-review' }).rows.length, [shown])
+  const readLive = useMemo(() => (where === 'hosted' ? liveReader(projectPath) : null), [where, projectPath])
   const copyReady = useCallback(async (): Promise<Copied | null> => {
-    const list = forReview(shown, { filter: 'ready-for-review' }, where === 'hosted' ? spacesKept : null, enricher)
-    const ok = await copyPayloadLater(list.then((got) => got.payload))
+    const list = forReview(shown, { filter: 'ready-for-review' }, where === 'hosted' ? spacesKept : null, enricher, readLive)
+    const ok = await copyPayloadLater(list.then((got) => (got.rows.length ? got.payload : Promise.reject(new Error('nothing is ready')))))
     if (enricher) setEnriched((n) => n + 1)
-    if (!ok) return null
     const got = await list
-    return { count: got.rows.length, stacks: 0, plain: got.payload.plain }
-  }, [shown, where, spacesKept, enricher])
+    if (!ok && got.rows.length) return null
+    const left = [...got.blocked, ...got.unsure]
+    return { count: got.rows.length, stacks: 0, plain: got.payload.plain, ...(left.length ? { left: { short: leftShort(got), full: `Left out: ${leftSaid(left)}` } } : {}) }
+  }, [shown, where, spacesKept, enricher, readLive])
 
   footerPress.current = (item, value, carried) =>
     footerPressed(

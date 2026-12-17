@@ -1,4 +1,5 @@
-import { reviewerStanding } from './activity.ts'
+import { reviewerStanding, type ReviewerSignals } from './activity.ts'
+import type { Live } from './live-check.ts'
 import type { Reference } from './reference.ts'
 
 /**
@@ -7,15 +8,20 @@ import type { Reference } from './reference.ts'
  *
  * ## Ready for review
  *
- * An open change that is ready for a person to look at: never a draft, never waiting on its author,
- * and never one already approved. Waiting on its author is any of: a reviewer requested changes and
- * nothing was pushed since (`reviewerStanding` says `changes`, not `stale`), the tracker's own
- * verdict is `changes-requested` with no reviewer to read, its pipeline failed, or a label says so.
+ * An open change that needs a person to look at it now. Every blocker is asked first, and none is
+ * overridden by a label that says it is ready (#89): a draft; a label saying it waits on its author;
+ * approved; changes requested and nothing new since; CI failed or canceled; an unresolved thread; a
+ * review with nothing new to look at and nobody still asked. Then, where it was checked (`Live`,
+ * `live-check.ts`): a conflict with its target.
  *
- * The tracker's own signals come first where they exist: a review bot's or a workflow's label
- * ("waiting-on-author", "workflow::in dev", "needs-review", "ready for review") decides before
- * anything this file works out. A label can never make a draft ready: the draft flag is the
- * tracker's, and it is the one signal this and the Draft filter share (`isDraft`).
+ * What cannot be told is neither ready nor blocked: not checked, or pushed to since the reading, whose
+ * approvals, threads and CI are then about an older commit.
+ *
+ * ## First review or again
+ *
+ * Again when a person reviewed it and a commit came after that is not a merge (a merge of the target
+ * changes nothing to review). The commit's time is git's where it was checked, else the last push. A
+ * bot's review is nobody's. A rebase makes every commit new, so it reads as again.
  *
  * ## Suggested reviewer
  *
@@ -57,25 +63,78 @@ export interface Readiness {
   ready: boolean
   /** Why, in a few words: what decided it. */
   why: string
+  /** Could not be told: neither ready nor blocked. */
+  unknown?: true
+  /** On a ready one a person reviewed before its newest commits: who, the latest of them. Absent: a first review. */
+  again?: string
 }
 
-export type ReadyFacts = Pick<Reference, 'kind' | 'state' | 'draft' | 'labels' | 'reviewers' | 'lastActivity' | 'lastPushAt' | 'discussions' | 'pipeline' | 'review'>
+export type ReadyFacts = Pick<
+  Reference,
+  'kind' | 'state' | 'draft' | 'labels' | 'reviewers' | 'lastActivity' | 'lastPushAt' | 'discussions' | 'pipeline' | 'review' | 'author' | 'forge'
+>
 
-/** Whether a row is ready for a person to review, and what decided it. */
-export function readyForReview(row: ReadyFacts): Readiness {
-  if (row.kind !== 'change') return { ready: false, why: 'not a change' }
-  if (row.state !== 'open') return { ready: false, why: row.state ?? 'state unknown' }
-  if (isDraft(row)) return { ready: false, why: 'draft' }
+const time = (at: string | undefined): number | null => {
+  const t = at ? Date.parse(at) : NaN
+  return Number.isNaN(t) ? null : t
+}
+
+/** A commit this much newer than the last push the reading knew was pushed after it: clocks differ by less. */
+const SKEW_MS = 5 * 60_000
+
+/** When a reviewer last did something on it, as far as the reading says; null when they did nothing or it has no time. */
+function actedAt(r: ReviewerSignals, row: ReadyFacts): number | null {
+  const last = row.lastActivity
+  const theirs = last && bare(last.login) === bare(r.login) && (last.kind === 'comment' || last.kind === 'review') ? time(last.at) : null
+  const all = [time(r.reviewedAt), time(r.activeAt), theirs].filter((at): at is number => at !== null)
+  return all.length ? Math.max(...all) : null
+}
+
+/**
+ * Whether a row is ready for a person to review, and what decided it. With `live` (where it stands
+ * now), a conflict blocks it, and what could not be checked is `unknown`; without, the reading alone.
+ */
+export function readyForReview(row: ReadyFacts, live?: Live): Readiness {
+  const no = (why: string): Readiness => ({ ready: false, why })
+  if (row.kind !== 'change') return no('not a change')
+  if (row.state !== 'open') return no(row.state ?? 'state unknown')
+  if (isDraft(row)) return no('draft')
   const waitingLabel = row.labels.find((label) => WAITING_LABEL.test(label))
-  if (waitingLabel) return { ready: false, why: `waiting on its author: labelled ${waitingLabel}` }
-  const readyLabel = row.labels.find((label) => READY_LABEL.test(label))
-  if (readyLabel) return { ready: true, why: `labelled ${readyLabel}` }
-  if (row.review === 'approved') return { ready: false, why: 'approved' }
+  if (waitingLabel) return no(`waiting on its author: labelled ${waitingLabel}`)
+  if (row.review === 'approved') return no('approved')
+  const changes = 'waiting on its author: changes requested'
   const words = (row.reviewers ?? []).map((r) => reviewerStanding(r, row, 0).word)
-  const changes = words.includes('changes') || (!words.length && row.review === 'changes-requested')
-  if (changes) return { ready: false, why: 'waiting on its author: changes requested' }
-  if (row.pipeline?.state === 'failed') return { ready: false, why: 'waiting on its author: its pipeline failed' }
-  return { ready: true, why: 'open, not a draft, nobody waiting on its author' }
+  if (words.includes('changes') || (!words.length && row.review === 'changes-requested')) return no(changes)
+  if (row.pipeline?.state === 'failed') return no('waiting on its author: its pipeline failed')
+  if (row.pipeline?.state === 'canceled') return no('its pipeline was canceled')
+  const open = row.discussions?.unresolved ?? 0
+  if (open > 0) return no(`waiting on its author: ${open} unresolved ${open === 1 ? 'thread' : 'threads'}`)
+
+  if (live) {
+    if (live.at === 'unknown') return { ready: false, unknown: true, why: live.why }
+    if (live.at === 'conflicts') return no(`waiting on its author: conflicts with ${row.forge?.base ?? 'its target'}`)
+    /* Absent is "not read", never "none": the host leaves them out when it could not read them all. */
+    if (!row.reviewers) return { ready: false, unknown: true, why: 'its reviews were not read' }
+    if (!row.discussions) return { ready: false, unknown: true, why: 'not all of its threads were read' }
+    const pushed = time(row.lastPushAt)
+    if (pushed === null) return { ready: false, unknown: true, why: 'when it was last pushed is not known' }
+    if ((time(live.headAt) ?? Infinity) > pushed + SKEW_MS) return { ready: false, unknown: true, why: 'pushed to since it was last read' }
+  }
+
+  const label = row.labels.find((one) => READY_LABEL.test(one))
+  const why = label ? `labelled ${label}` : 'open, not a draft, nobody waiting on its author'
+  const changedAt = live ? time((live as { changedAt?: string }).changedAt) : time(row.lastPushAt)
+  const people = (row.reviewers ?? []).filter((r) => isPerson(r.login, row))
+  const acted = people
+    .map((r) => ({ r, at: actedAt(r, row) }))
+    .filter((one) => one.at !== null || one.r.state !== 'requested')
+    .sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+  const seen = acted.filter((one) => one.at !== null && changedAt !== null && changedAt > one.at)
+  if (seen.length) return { ready: true, why, again: seen[0]!.r.login }
+  if (acted.some((one) => one.r.state === 'changes')) return no(changes)
+  /* Reviewed, and nothing to look at since: still asked for only where the tracker says somebody is. */
+  if (acted.length && row.review !== 'required' && !people.some((r) => r.state === 'requested')) return no('reviewed, nothing new since')
+  return { ready: true, why }
 }
 
 /** Which rule picked a reviewer. */
@@ -107,13 +166,18 @@ export interface Extra {
 export type SuggestFacts = Pick<Reference, 'kind' | 'author' | 'reviewers' | 'lastActivity'>
 
 const bare = (login: string) => login.replace(/^@/, '').toLowerCase()
-const isBot = (login: string) => /\[bot\]$|^bot$|[-_]bot$|^ghost$/i.test(bare(login))
+/** Automated accounts by how they are named: GitHub's `[bot]`, GitLab's access-token bots, and reviewers that are programs. */
+const isBot = (login: string) => /\[bot\]$|^bot$|[-_]bot$|^ghost$|^(?:project|group)_\d+_bot|^(?:copilot|coderabbit|dependabot|renovate|github-actions)/i.test(bare(login))
+/** Whether a login is a person other than the author. The last activity says of its actor whether it is a bot (protocol 2.111.0). */
+function isPerson(login: string, row: Pick<Reference, 'author' | 'lastActivity'>): boolean {
+  const last = row.lastActivity
+  return !isBot(login) && !(last?.bot && bare(last.login) === bare(login)) && bare(login) !== (row.author ? bare(row.author) : null)
+}
 
 /** A suggested reviewer for a change, by the first rule that names somebody; null when none does. */
 export function suggestReviewer(row: SuggestFacts, extra: Extra = {}): Suggestion | null {
   if (row.kind !== 'change') return null
-  const author = row.author ? bare(row.author) : null
-  const fits = (login: string | undefined | null): login is string => !!login && !isBot(login) && bare(login) !== author
+  const fits = (login: string | undefined | null): login is string => !!login && isPerson(login, row)
 
   /* 1. Assigned: still asked (or with new commits to look at) before somebody who is done. */
   const reviewers = (row.reviewers ?? []).filter((r) => fits(r.login))

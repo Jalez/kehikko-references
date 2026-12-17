@@ -5,13 +5,17 @@ import { manifestSchema } from 'kehikot-module-protocol'
 import { MANIFEST } from '../manifest.ts'
 import { TOOL, forgetKept, listForReview, mcp, type DoorDeps } from '../server/mcp.ts'
 import { readOwners, inside } from '../server/owners.ts'
+import type { Live } from '@/live/live-check.ts'
 import { row } from './fixtures.ts'
 
 /** Jalez/kehikko#880: `list_for_review`, the agent's way to the same list the page copies. */
 
+const PUSHED = '2026-08-20T10:00:00Z'
+const NOW = { baseBranch: 'main', lastPushAt: PUSHED, reviewers: [], discussions: { resolved: 0, unresolved: 0 } }
 const ROWS = [
-  row('!4916', { title: 'fix(tools): add an offered tool', url: 'https://g.test/4916', authorLogin: 'ann', reviewers: [{ login: 'bo', state: 'requested' }] }),
-  row('!5723', { title: 'feat(shared): a tool package', url: 'https://g.test/5723', authorLogin: 'ann' }),
+  row('!4916', { title: 'fix(tools): add an offered tool', url: 'https://g.test/4916', authorLogin: 'ann', myRoles: ['author'], ...NOW, reviewers: [{ login: 'bo', state: 'requested' }] }),
+  row('!5723', { title: 'feat(shared): a tool package', url: 'https://g.test/5723', authorLogin: 'ann', myRoles: [], ...NOW }),
+  row('!5800', { title: 'in conflict', authorLogin: 'ann', ...NOW }),
   row('!4798', { title: 'feat(agents): bundle tools', url: 'https://g.test/4798', draft: true }),
 ]
 
@@ -30,19 +34,22 @@ function deps(): DoorDeps & { asked: { method: string; params: Record<string, un
       return { ok: true, data: {} }
     },
     owners: async () => ({ owners: [], committers: [{ login: 'gil', count: 3 }] }),
+    live: async (_project, asks) => new Map(asks.map((one): [string, Live] => [one.ref, { at: one.ref === '!5800' ? 'conflicts' : 'merges', headAt: PUSHED, changedAt: PUSHED }])),
   }
 }
 
 beforeEach(forgetKept)
 
 describe('list_for_review', () => {
-  test('ready for review by default: grouped by space, linked, with reviewer and rule, and what it cost', async () => {
+  test('ready for review by default: grouped by space, linked, with a reviewer, what was left out, and what it cost', async () => {
     const d = deps()
     const text = await listForReview({ project: '/p/x' }, d)
-    expect(text).toContain('### Tool & Skill Catalog\n\n- [!4916](https://g.test/4916) fix(tools): add an offered tool (suggested: @bo — assigned reviewer)')
-    expect(text).toContain('- [!5723](https://g.test/5723) feat(shared): a tool package (suggested: @gil — most commits on its files (3))')
+    expect(text).toContain('### Tool & Skill Catalog\n\n- [!4916](https://g.test/4916) fix(tools): add an offered tool (suggested: @bo)')
+    expect(text).toContain('- [!5723](https://g.test/5723) feat(shared): a tool package (suggested: @gil)')
     expect(text).not.toContain('!4798')
     expect(text).toContain('2 changes, ready for review')
+    expect(text).not.toContain('[!5800]')
+    expect(text).toContain('Left out, blocked as they stand now: !5800 (waiting on its author: conflicts with main).')
     expect(text).toContain('Cost: the host\'s stored reading; a detail read of 1 change; 1 local CODEOWNERS and git log read.')
     /* One reading, the spaces, and ONE detail question for the one change the summary named nobody for. */
     expect(d.asked.filter((a) => a.method === 'tracker.get')).toHaveLength(2)
@@ -53,6 +60,20 @@ describe('list_for_review', () => {
     await listForReview({ project: '/p/x' }, d)
     const again = await listForReview({ project: '/p/x' }, d)
     expect(again).toContain('no detail read')
+  })
+
+  test('mine: only what the person opened, and refused in words where nobody knows who they are', async () => {
+    const text = await listForReview({ project: '/p/x', mine: true }, deps())
+    expect(text).toContain('[!4916]')
+    expect(text).not.toContain('5723')
+    expect(text).toContain('1 change, ready for review')
+    const d = deps()
+    const ask = d.ask
+    d.ask = async (method, params, project) => {
+      const said = await ask(method, params, project)
+      return method === 'tracker.get' && said.ok ? { ok: true, data: { rows: [row('!1', NOW)], missing: [] } } : said
+    }
+    await expect(listForReview({ project: '/p/x', mine: true }, d)).rejects.toThrow('does not know who the person is')
   })
 
   test('by ids, the draft filter, and an id it does not hold', async () => {

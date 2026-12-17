@@ -3,6 +3,7 @@ import { establishBuild, type Reply } from 'kehikot-module-protocol/serve'
 import { ID, MANIFEST, VERSION } from './manifest.ts'
 import { DEPS, mcp } from './server/mcp.ts'
 import { readOwners } from './server/owners.ts'
+import { asksIn } from './src/live/live-check.ts'
 
 /**
  * Every door this app answers on that is not the page itself.
@@ -27,10 +28,11 @@ import { readOwners } from './server/owners.ts'
  * ## No ticket
  *
  * A ticket fences writes, and this app has no door that writes: it answers the
- * health check, the MCP door (`server/mcp.ts`, one read-only tool) and
+ * health check, the MCP door (`server/mcp.ts`, one read-only tool),
  * `/api/owners` (`server/owners.ts`), which reads a project's CODEOWNERS and
- * `git log` for the suggested reviewer (Jalez/kehikko#880). So the page is
- * printed without one. Both read only a project the host holds, and the
+ * `git log` for the suggested reviewer (Jalez/kehikko#880), and `/api/live`
+ * (`server/live.ts`), which asks git whether changes merge right now (#89). So
+ * the page is printed without one. All read only a project the host holds, and the
  * protocol's gate refuses a page on another origin before `answer` is asked.
  *
  * ## The door that is gone
@@ -40,8 +42,8 @@ import { readOwners } from './server/owners.ts'
  * `<project>/.kehikot/references/tracker.json`. It saw GitHub and nothing else,
  * and it was a second reader of trackers the host already reads (issue #4). The
  * rows come from the host's shared reading now — `tracker.get`, asked over the
- * bridge in `src/live/ask.ts` — so this app spends no credential, starts no
- * subprocess and writes nothing beside the project. A `tracker.json` an older
+ * bridge in `src/live/ask.ts` — so this app holds no credential, reads no
+ * tracker's API and writes nothing beside the project. A `tracker.json` an older
  * version left there is read by nothing; `rm -rf .kehikot/references` is a
  * complete answer to it.
  */
@@ -120,6 +122,13 @@ export async function answer(method: string, path: string, _query: URLSearchPara
     const at = await DEPS.project({ project: body?.project })
     if (!at.ok) return { status: 400, body: { ok: false, error: at.why } }
     return { status: 200, body: { ok: true, ...(await readOwners(at.path, files, author)) } }
+  }
+  /* The page's question before it copies a list for review: do these changes merge, and what is their newest commit? */
+  if (path === '/api/live') {
+    if (method !== 'POST') return { status: 405, body: { ok: false, error: 'this door takes POST' } }
+    const at = await DEPS.project({ project: body?.project })
+    if (!at.ok) return { status: 400, body: { ok: false, error: at.why } }
+    return { status: 200, body: { ok: true, live: Object.fromEntries(await DEPS.live(at.path, asksIn(body?.changes))) } }
   }
   return null
 }

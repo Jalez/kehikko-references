@@ -37,6 +37,8 @@ export interface Listed extends Copyable {
   closes?: readonly string[]
   /** Who could review it and which rule picked them (`review.ts`); absent or null says nobody. Jalez/kehikko#880. */
   suggested?: Suggestion | null
+  /** In a list for review: who reviewed it before its newest commits (`review.ts`). */
+  again?: string
 }
 
 /** One heading and its lines. `title` is null for a list with no headings. */
@@ -93,23 +95,29 @@ export function groupBySpace<Row extends Listed>(rows: readonly Row[], reading: 
   return groups
 }
 
+/** Who a line names: the suggested reviewer with the rule that picked them, or in a list for review (`brief`) the name alone. */
+function whoOf(row: Listed, brief: boolean): string {
+  if (brief && row.again) return ` (reviewed before by ${handle({ login: row.again })})`
+  if (!row.suggested) return ''
+  return ` (suggested: ${handle(row.suggested)}${brief ? '' : ` — ${row.suggested.said}`})`
+}
+
 /** One line in both formats: the forge's ref, linked when the row has an address, and the title. */
-function lineOf(row: Listed): Payload {
+function lineOf(row: Listed, brief: boolean): Payload {
   const ref = forgeRef(row)
   const title = row.title.replace(/\s+/g, ' ').trim()
   const plain = row.url ? `[${markdownRef(ref)}](${destination(row.url)})` : ref
   const html = row.url ? `<a href="${escapeHtml(row.url)}">${escapeHtml(ref)}</a>` : escapeHtml(ref)
-  const who = row.suggested ? ` (suggested: ${handle(row.suggested)} — ${row.suggested.said})` : ''
-  const text = `${title}${who}`.trim()
+  const text = `${title}${whoOf(row, brief)}`.trim()
   return { plain: text ? `${plain} ${text}` : plain, html: text ? `${html} ${escapeHtml(text)}` : html }
 }
 
-/** The groups as Markdown and as html. */
-export function listPayload(groups: readonly Group[]): Payload {
+/** The groups as Markdown and as html. `brief`: no line says why its reviewer was picked. */
+export function listPayload(groups: readonly Group[], brief = false): Payload {
   const plain: string[] = []
   let html = ''
   for (const group of groups) {
-    const lines = group.rows.map(lineOf)
+    const lines = group.rows.map((row) => lineOf(row, brief))
     if (group.title !== null) {
       plain.push(`### ${group.title}`, '')
       html += `<h3>${escapeHtml(group.title)}</h3>`
@@ -118,6 +126,26 @@ export function listPayload(groups: readonly Group[]): Payload {
     html += `<ul>${lines.map((line) => `<li>${line.html}</li>`).join('')}</ul>`
   }
   return { plain: plain.join('\n').trim(), html }
+}
+
+/** What a list for review is split into, when it has any that were reviewed before. */
+export const FIRST_REVIEW = 'To review'
+export const AGAIN = 'To review again'
+
+/** A list for review: grouped by space, the ones a person reviewed before under a heading of their own, last. */
+export function reviewPayload(rows: readonly Listed[], reading: EpicsReading | null): Payload {
+  const first = rows.filter((row) => !row.again)
+  const again = rows.filter((row) => row.again)
+  if (!again.length) return listPayload(groupBySpace(first, reading), true)
+  const parts = [
+    { title: FIRST_REVIEW, rows: first },
+    { title: AGAIN, rows: again },
+  ].filter((part) => part.rows.length)
+  const said = parts.map((part) => ({ title: part.title, ...listPayload(groupBySpace(part.rows, reading), true) }))
+  return {
+    plain: said.map((part) => `## ${part.title}\n\n${part.plain}`).join('\n\n'),
+    html: said.map((part) => `<h2>${part.title}</h2>${part.html}`).join(''),
+  }
 }
 
 /** The whole copy: `rows` grouped by `reading`'s spaces, in both formats. */

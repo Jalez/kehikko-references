@@ -290,11 +290,20 @@ Asking a teammate for reviews is a list like this in a team chat, and it used to
 built by hand or by an agent with a dozen tracker calls:
 
 ```
+## To review
+
 ### Tool & Skill Catalog
 
-- [!4916](url) fix(tools): add an offered tool (suggested: @bo — assigned reviewer)
-- [!5723](url) feat(shared): innovium.json can declare a tool package (suggested: @team/catalog — code owner of src/tools/a.ts)
+- [!4916](url) fix(tools): add an offered tool (suggested: @bo)
+
+## To review again
+
+### Tool & Skill Catalog
+
+- [!5723](url) feat(shared): declare a tool package (reviewed before by @cy)
 ```
+
+The two `##` headings are there only when something was reviewed before.
 
 - **Space column** — the spaces that name a row (`Epic › part`), by the same rule as
   "Copy as a list, by space": the host's epics, their journey steps' refs and their
@@ -305,20 +314,29 @@ built by hand or by an agent with a dozen tracker calls:
   first) › somebody who already reviewed or commented › a code owner of its files
   (the project's CODEOWNERS) › the most frequent other committer on its files
   (`git log` in the project's folder). Never the author, never a bot.
-- **Ready for review** — `readyForReview`: an open change, never a draft, never
-  waiting on its author (changes requested with no push since, the tracker's
-  `changes-requested`, a failed pipeline), never one already approved. A review
-  bot's or a workflow's label decides first where there is one
-  (`waiting-on-author`, `workflow::in dev`, `needs-review`, `ready for review`), but
-  never makes a draft ready.
+- **Ready for review** — `readyForReview`: an open change nothing blocks. Blockers, none
+  overridden by a "ready for review" label: a draft, a label saying it waits on its
+  author (`waiting-on-author`, `workflow::in dev`), approved, changes requested and
+  nothing new since, failed or canceled CI, an unresolved thread, reviewed with
+  nothing new and nobody still asked.
+- **As it stands now** (#89) — before a copy, `server/live.ts` asks git for the current
+  source and target heads (`git ls-remote`) and whether they merge (`git merge-tree`).
+  A conflict leaves the change out. One that could not be checked, was pushed to
+  since the reading, or whose reviews or threads Kehikot has not all read, is named
+  beside the list and never in it. CI is the reading's; still running is no blocker.
+  It uses the sign-in your own `git fetch` uses, asks no tracker API, and leaves the
+  project untouched: commits it lacks go to a temporary folder, removed at the end.
+- **To review again** — a person reviewed it and a commit that is not a merge came after.
+  A rebase makes every commit new, so it reads as again.
+- **My changes** — in Show only: the changes you opened.
 - **Draft filter** — Show only › Drafts / Not drafts; neither or both on is both.
   The same `isDraft` ready-for-review reads.
 - **Copy ready for review** — in the item menu: the shown rows that are ready, by
   space, with reviewers. "Copy as a list, by space" of a selection carries the
   reviewers too.
 - **`list_for_review`** — this module's one MCP tool (`server/mcp.ts`), by `ids` or
-  `filter` (`ready-for-review`, `drafts`, `not-drafts`, `open`). It and the copy go
-  through the same `forReview` (`src/live/for-review.ts`) and `listPayload`.
+  `filter` (`ready-for-review`, `drafts`, `not-drafts`, `open`) and `mine`. It and the
+  copy go through the same `forReview` (`src/live/for-review.ts`).
 
 **What it costs.** Rules 1 and 2 by the summary are free: the reading the list is
 drawn from carries the reviewers and the last activity. Only a change those name
@@ -327,8 +345,9 @@ review" or a tool call — never on a refresh, never for every row: one
 `tracker.get({ refs, detail })` of at most 16 refs (`DETAIL_MOST`), which the host
 reads once per ref and keeps until the change moves, then one CODEOWNERS read and
 one `git log` per change in the project's folder. What was worked out is kept per
-ref and head (`enrich.ts`), so a second ask over the same heads asks nothing. No
-new credential: the host's reading, and the project's own files.
+ref and head (`enrich.ts`), so a second ask over the same heads asks nothing. The
+live check is one `git ls-remote` per remote and at most one fetch, for at most 64
+changes, on that press or call only. This module holds no credential.
 
 ### One at a time in a tiny container, and the item menu
 

@@ -123,6 +123,7 @@ function fromRow(
     kind: row.kind,
     origin: row.tracker,
     state: row.state,
+    ...(row.kind === 'change' && row.state === 'open' && row.baseBranch ? { forge: { host: row.host, repo: row.repo, number: row.number, base: row.baseBranch } } : {}),
     stateReason: row.stateReason ?? null,
     /* The row's own word when it has one. When it says nothing either way, a
        `closed-by` link to a change this same reading has as merged is the same

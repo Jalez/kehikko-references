@@ -193,10 +193,13 @@ export interface Copied {
   stacks: number
   /** The plain text that went on the clipboard, for saying what was copied. */
   plain: string
+  /** Changes a list for review left out, in a few words (`short`) and each with why (`full`). Absent: none. */
+  left?: { short: string; full: string }
 }
 
 /** What was copied, as the bar and the footer say it: `Copied 3`, `Copied 2 + stack`, `Copied 4 + 2 stacks`. */
-export function copiedSaid(copied: Pick<Copied, 'count' | 'stacks'>): string {
+export function copiedSaid(copied: Pick<Copied, 'count' | 'stacks' | 'left'>): string {
+  if (copied.left) return `${copied.count ? `Copied ${copied.count}` : 'Nothing copied'} · ${copied.left.short}`
   if (copied.stacks === 0) return `Copied ${copied.count}`
   return `Copied ${copied.count} + ${copied.stacks === 1 ? 'stack' : `${copied.stacks} stacks`}`
 }

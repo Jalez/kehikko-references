@@ -56,6 +56,15 @@ export interface ClosingIn {
   draft: boolean
 }
 
+/** Where a change is: what git needs to find its source and its target (`live-check.ts`). */
+export interface Forge {
+  host: string
+  repo: string
+  number: number
+  /** The branch it would merge into. */
+  base: string
+}
+
 export interface Reference {
   /**
    * A stable key for this row, distinct from `ref`.
@@ -72,6 +81,8 @@ export interface Reference {
   kind: Kind
   origin: Origin
   state: State | null
+  /** On an open change the reading names the target of (`baseBranch`, protocol 2.8.0). Absent otherwise. */
+  forge?: Forge
   /**
    * Why the tracker says it closed, in the tracker's own word — GitHub's
    * `stateReason`: `COMPLETED`, `NOT_PLANNED`, `DUPLICATE`. Null where the
