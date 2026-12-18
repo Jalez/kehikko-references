@@ -21,7 +21,7 @@
     "@radix-ui/react-tooltip": "^1.2.8",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "kehikot-module-protocol": "git+https://github.com/Jalez/kehikko-protocol.git#v2.183.0",
+    "kehikot-module-protocol": "git+https://github.com/Jalez/kehikko-protocol.git#dc62b409e13bf1cbf34c9399415e42e08506a259",
     "lucide-react": "^1.33.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

@@ -57,6 +57,7 @@
         "checked": false,
         "align": "end",
         "optional": true,
+        "menu": true,
         "actsOn": "count",
         "tooltip": "Only the open changes ready for review as they stand now. What could not be checked is left out and said."
       },
@@ -68,6 +69,7 @@
         "checked": true,
         "align": "end",
         "optional": true,
+        "menu": true,
         "actsOn": "count",
         "tooltip": "A heading per space, a bullet per reference. Off: one line after another."
       },
@@ -79,6 +81,7 @@
         "checked": true,
         "align": "end",
         "optional": true,
+        "menu": true,
         "actsOn": "count",
         "tooltip": "Each reference linked, then its title. Off: the ids alone."
       },
@@ -90,6 +93,7 @@
         "checked": false,
         "align": "end",
         "optional": true,
+        "menu": true,
         "actsOn": "count",
         "tooltip": "Each stack a copied reference is in, drawn whole as a tree."
       },
@@ -101,6 +105,7 @@
         "checked": false,
         "align": "end",
         "optional": true,
+        "menu": true,
         "actsOn": "count",
         "tooltip": "Who could review each change, or who reviewed it before its newest commits."
       },
@@ -111,6 +116,7 @@
         "group": "Copy",
         "align": "end",
         "optional": true,
+        "menu": true,
         "actsOn": "count",
         "tooltip": "Copy what the ticks above say.",
         "copy": {
@@ -347,6 +353,7 @@
         "checked": true,
         "align": "end",
         "optional": true,
+        "menu": true,
         "actsOn": "count",
         "tooltip": "Copy the selected references. Off: every reference the list shows."
       },
@@ -358,6 +365,7 @@
         "checked": false,
         "align": "end",
         "optional": true,
+        "menu": true,
         "actsOn": "count",
         "tooltip": "Only the open changes ready for review as they stand now. What could not be checked is left out and said."
       },
@@ -369,6 +377,7 @@
         "checked": false,
         "align": "end",
         "optional": true,
+        "menu": true,
         "actsOn": "count",
         "tooltip": "A heading per space, a bullet per reference. Off: one line after another."
       },
@@ -380,6 +389,7 @@
         "checked": true,
         "align": "end",
         "optional": true,
+        "menu": true,
         "actsOn": "count",
         "tooltip": "Each reference linked, then its title. Off: the ids alone."
       },
@@ -391,6 +401,7 @@
         "checked": false,
         "align": "end",
         "optional": true,
+        "menu": true,
         "actsOn": "count",
         "tooltip": "Each stack a copied reference is in, drawn whole as a tree."
       },
@@ -402,6 +413,7 @@
         "checked": false,
         "align": "end",
         "optional": true,
+        "menu": true,
         "actsOn": "count",
         "tooltip": "Who could review each change, or who reviewed it before its newest commits."
       },
@@ -412,6 +424,7 @@
         "group": "Copy",
         "align": "end",
         "optional": true,
+        "menu": true,
         "actsOn": "count",
         "tooltip": "Copy what the ticks above say.",
         "copy": {

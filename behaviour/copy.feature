@@ -137,7 +137,7 @@ Feature: One copy, with a checklist of what it takes
       - [!2](https://gitlab.com/g/p/-/merge_requests/2) Add the store
       """
 
-  Scenario Outline: The checklist and Copy fit a narrow footer, together in its ⋯
+  Scenario Outline: The checklist and Copy are in the footer's ⋯ at <width> pixels
     Given I have selected "!1"
     When the footer is <width> pixels wide
     Then every tick and Copy is in the footer's ⋯ menu, the ticks before Copy
@@ -145,12 +145,14 @@ Feature: One copy, with a checklist of what it takes
 
     Examples:
       | width |
+      | 900   |
+      | 380   |
       | 280   |
       | 200   |
 
-  Scenario: At 380 pixels the checklist and Copy are in the row
+  Scenario: A host before the ⋯ mark puts the checklist and Copy in its row at 380 pixels
     Given I have selected "!1"
-    When the footer is 380 pixels wide
+    When a host before protocol 2.206.0 lays the footer out at 380 pixels
     Then every tick and Copy is in the footer's row
 
   Scenario: An agent's list for review is the same copy

@@ -31,6 +31,8 @@ interface World {
   kept: string | null
   footer: boolean
   width: number | null
+  /** Laid out as a host before protocol 2.206.0 does: without the `menu` mark. */
+  older?: boolean
   post: (data: unknown) => void
   fetched: typeof fetch
   told: string
@@ -303,8 +305,10 @@ const steps: Step<World>[] = [
     expect(ids.indexOf('copy')).toBeGreaterThan(Math.max(...copyIds.filter((id) => id !== 'copy').map((id) => ids.indexOf(id))))
     for (const one of laid.overflow) if (one.id.startsWith('copy-')) expect(one.kind).toBe('toggle')
   }],
+  [/^a host before protocol 2\.206\.0 lays the footer out at (\d+) pixels$/, (w, px) => void ((w.width = Number(px)), (w.older = true))],
   [/^every tick and Copy is in the footer's row$/, (w) => {
-    const laid = footerLayout(footer(w), w.width)
+    /* A host before 2.206.0 strips `menu` and lays the items out as any other. */
+    const laid = footerLayout(w.older ? footer(w).map((one) => ({ ...one, menu: false }) as FooterItem) : footer(w), w.width)
     const row = [...laid.start, ...laid.center, ...laid.end].map((one) => one.id)
     for (const one of footer(w)) if (one.id === 'copy' || one.id.startsWith('copy-')) expect(row).toContain(one.id)
   }],

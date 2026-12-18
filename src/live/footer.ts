@@ -125,13 +125,14 @@ const TICK_OF = new Map(CHOICE_TICKS.map((tick) => [tickId(tick.key), tick.key])
 
 /**
  * The checklist and its one Copy: a toggle per tick under its heading, then Copy, which hands the host the text.
- * All `optional`, so a narrow row puts them together in its "⋯", the checklist over the button.
+ * Each marked `menu` (protocol 2.206.0): a host draws them in the footer's "⋯" at every width, the checklist over
+ * the button. Each `optional` too, so a host before 2.206.0 still puts them together in "⋯" when narrow.
  */
 function pushCopy(items: FooterItemInput[], copy: FooterCopy | null | undefined, tip: (text: string) => string): void {
   if (!copy) return
   for (const tick of CHOICE_TICKS) {
     if (tick.key === 'selected' && !copy.offersSelected) continue
-    items.push({ kind: 'toggle', id: tickId(tick.key), label: tick.label, group: tick.group, checked: copy.choice[tick.key], align: 'end', optional: true, actsOn: FOOTER.count, tooltip: tip(tick.tooltip) })
+    items.push({ kind: 'toggle', id: tickId(tick.key), label: tick.label, group: tick.group, checked: copy.choice[tick.key], align: 'end', optional: true, menu: true, actsOn: FOOTER.count, tooltip: tip(tick.tooltip) })
   }
   const text = copy.text === null ? null : carriedCopy(copy.text)
   const said = copy.copied ? copiedSaid(copy.copied) : null
@@ -142,6 +143,7 @@ function pushCopy(items: FooterItemInput[], copy: FooterCopy | null | undefined,
     group: 'Copy',
     align: 'end',
     optional: true,
+    menu: true,
     actsOn: FOOTER.count,
     ...(said ? { result: cut(said, LIMITS.HEADER_RESULT) } : {}),
     tooltip: tip(copy.copied ? [copy.copied.left?.full, copy.copied.plain].filter(Boolean).join('\n\n') : 'Copy what the ticks above say.'),
