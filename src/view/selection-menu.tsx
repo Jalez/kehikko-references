@@ -1,9 +1,8 @@
-import { Check, CheckCheck, ChevronDown, Copy, ExternalLink, Layers, List, ListChecks, X } from 'lucide-react'
+import { Check, CheckCheck, ChevronDown, ExternalLink, Layers, ListChecks, X } from 'lucide-react'
 import { useState } from 'react'
 
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -11,15 +10,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { linkSaid, NOT_IN_ANY_EPIC, type EpicsState } from '@/live/epics.ts'
 import { openOutside } from '@/live/links.ts'
-import type { CopyKind } from './copy-many.tsx'
 import { BatchItems, type Batch } from './batch-menu.tsx'
 import { copiedSaid, type Copied } from '@/live/copy.ts'
 
 /**
  * The one menu for what is selected, in the module's bar, shown while one or
  * more rows are selected: "3 selected", and under it open them in the person's
- * own browser (confirmed first past `OPEN_MANY`), copy them linked with their
- * titles or as ids, and clear the selection (`selection.set` with an empty list,
+ * own browser (confirmed first past `OPEN_MANY`), and clear the selection (`selection.set` with an empty list,
  * which the protocol makes a real call).
  *
  * Under the actions, "In epics": every epic of the project the selected
@@ -27,8 +24,8 @@ import { copiedSaid, type Copied } from '@/live/copy.ts'
  * there on the person's press (`view.goto { epic }`), the one open now marked.
  * Read when the menu opens (`onOpen`), never before.
  *
- * Drawn in the page, never as a header item: a clipboard write and a new window
- * both need the person's own press in this frame. With a host that draws the
+ * The copy is beside it, in its own menu (`copy-menu.tsx`). Drawn in the page, never as a
+ * header item: a new window needs the person's own press in this frame. With a host that draws the
  * module's footer (protocol 2.38.0) the same acts are footer items instead
  * (`live/footer.ts`), and a copy the clipboard refuses there is said. A Radix menu, so the trigger
  * opens it with Enter, Space or the down arrow, arrows move, Escape closes and
@@ -71,44 +68,6 @@ export function SelectAllButton({ selectAll }: { selectAll: SelectAll }) {
   )
 }
 
-/**
- * "Copy all shown as a list": every row the filtered list draws, whatever is selected and however many,
- * as the list by space. Not held to the selection's 32: the copy is this page's own, of rows it holds.
- */
-export interface CopyShown {
-  shown: number
-  /** The spaces are read (or there is no host to read them from): the copy can have its headings. */
-  ready: boolean
-  /** What the copy said a moment ago (`Copied 40`), or null. */
-  copied: Copied | null
-  onCopy: () => void
-}
-
-/** The words of "Copy all shown as a list". */
-export function copyShownSaid(copy: Pick<CopyShown, 'shown' | 'ready'>): string {
-  if (!copy.ready) return 'Copy the list (reading the spaces…)'
-  return copy.shown === 1 ? 'Copy the one shown as a list' : `Copy all ${copy.shown} shown as a list`
-}
-
-/** The bar's own "Copy list", while nothing is selected: the whole shown list. Its icon alone under 24rem. */
-export function CopyShownButton({ copy }: { copy: CopyShown }) {
-  const said = copyShownSaid(copy)
-  return (
-    <button
-      type="button"
-      data-copy-shown
-      aria-label={said}
-      title={copy.copied ? copy.copied.plain : said}
-      disabled={!copy.ready}
-      onClick={copy.onCopy}
-      className="ml-1 flex h-5 shrink-0 items-center gap-1 rounded-sm border border-border bg-background px-1.5 text-[11px] leading-none text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-    >
-      {copy.copied ? <Check className="size-3" aria-hidden="true" /> : <List className="size-3" aria-hidden="true" />}
-      <span className="hidden @sm:inline" aria-live="polite">{copy.copied ? copiedSaid(copy.copied) : 'Copy list'}</span>
-    </button>
-  )
-}
-
 /** More pages than this are asked about before they are opened. */
 export const OPEN_MANY = 5
 
@@ -121,16 +80,11 @@ export function SelectionMenu({
   count,
   urls,
   copied,
-  onCopy,
-  stacked = false,
-  withStack = false,
-  onStack,
   onClear,
   epics = null,
   onOpen,
   onGo,
   selectAll = null,
-  copyShown = null,
   batch = null,
 }: {
   count: number
@@ -138,12 +92,6 @@ export function SelectionMenu({
   urls: readonly (string | null | undefined)[]
   /** What was copied a moment ago, or null. */
   copied: Copied | null
-  onCopy: (kind: CopyKind) => void
-  /** Some selected row is in a stack: only then does "With stack" mean anything, so only then is it drawn. */
-  stacked?: boolean
-  /** Whether the copies above take the stacks along (off unless the person turned it on). */
-  withStack?: boolean
-  onStack?: (on: boolean) => void
   onClear: () => void
   /** The "In epics" section, or null where no host answers (nothing is drawn). */
   epics?: EpicsState | null
@@ -153,8 +101,6 @@ export function SelectionMenu({
   onGo?: (slug: string) => void
   /** "Select all shown", while some row the list shows is not selected; null when all are. */
   selectAll?: SelectAll | null
-  /** "Copy all shown as a list", while the list shows more than is selected; null otherwise. */
-  copyShown?: CopyShown | null
   /** Move to a space and Don't track, on what is selected (`batch-menu.tsx`); null where no host answers them. */
   batch?: Batch | null
 }) {
@@ -212,45 +158,6 @@ export function SelectionMenu({
             <ExternalLink aria-hidden="true" />
             Open in your browser
           </DropdownMenuItem>
-          <DropdownMenuItem data-item="copy" onSelect={() => onCopy('linked')}>
-            <Copy aria-hidden="true" />
-            Copy with links and titles
-          </DropdownMenuItem>
-          <DropdownMenuItem data-item="ids" onSelect={() => onCopy('ids')}>
-            <Copy aria-hidden="true" />
-            Copy ids
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            data-item="list"
-            disabled={epics?.state === 'reading'}
-            onSelect={() => onCopy('list')}
-            title="Copy the selected references as a Markdown list, a heading per space, each linked with its title"
-          >
-            <List aria-hidden="true" />
-            {epics?.state === 'reading' ? 'Copy as a list (reading the spaces…)' : 'Copy as a list, by space'}
-          </DropdownMenuItem>
-          {copyShown && (
-            <DropdownMenuItem
-              data-item="list-shown"
-              disabled={!copyShown.ready}
-              onSelect={copyShown.onCopy}
-              title="Copy every reference the list shows, selected or not, as a Markdown list by space"
-            >
-              <List aria-hidden="true" />
-              {copyShownSaid(copyShown)}
-            </DropdownMenuItem>
-          )}
-          {stacked && onStack && (
-            <DropdownMenuCheckboxItem
-              data-item="stack"
-              checked={withStack}
-              onCheckedChange={(on) => onStack(on === true)}
-              onSelect={(event) => event.preventDefault()}
-              title="Add each stack the selected references are in to what Copy and Copy ids put on the clipboard"
-            >
-              With stack
-            </DropdownMenuCheckboxItem>
-          )}
           {batch && (
             <>
               <DropdownMenuSeparator />

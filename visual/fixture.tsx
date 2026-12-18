@@ -6,7 +6,9 @@ import { collect } from '../src/live/collect.ts'
 import { roleRefs } from '../src/live/roles.ts'
 import { KEHIKKO, REVIEWER, sift, siftingOf } from '../src/live/sift.ts'
 import { Heading } from '../src/view/heading.tsx'
-import { CopyShownButton, SelectAllButton, SelectionMenu } from '../src/view/selection-menu.tsx'
+import { SelectAllButton, SelectionMenu } from '../src/view/selection-menu.tsx'
+import { CopyMenu } from '../src/view/copy-menu.tsx'
+import { DEFAULT_CHOICE } from '../src/live/copy-choice.ts'
 import { ShownMenu, type Batch } from '../src/view/batch-menu.tsx'
 import { ReferenceList } from '../src/view/reference-list.tsx'
 import { row as base } from '../test/fixtures.ts'
@@ -106,18 +108,20 @@ function Fixture() {
             shot === 'select-all' ? (
               <>
                 <SelectAllButton selectAll={{ shown: rows.length, refused: null, onSelect: () => {} }} />
-                <CopyShownButton copy={{ shown: rows.length, ready: true, copied: null, onCopy: () => {} }} />
+                <CopyMenu choice={DEFAULT_CHOICE} offersSelected={false} onTick={() => {}} onCopy={() => {}} copied={null} nothing={null} />
                 <ShownMenu batch={batch} />
               </>
             ) : shot === 'selected-menu' ? (
-              <SelectionMenu
-                count={selection.length}
-                urls={rows.map((one) => one.url)}
-                copied={null}
-                onCopy={() => {}}
-                onClear={() => {}}
-                epics={{ state: 'read', links: [{ slug: 'pages', title: 'Pages in one tree', count: 2, of: 2, parts: [], open: true }] }}
-              />
+              <>
+                <SelectionMenu
+                  count={selection.length}
+                  urls={rows.map((one) => one.url)}
+                  copied={null}
+                  onClear={() => {}}
+                  epics={{ state: 'read', links: [{ slug: 'pages', title: 'Pages in one tree', count: 2, of: 2, parts: [], open: true }] }}
+                />
+                <CopyMenu choice={DEFAULT_CHOICE} offersSelected onTick={() => {}} onCopy={() => {}} copied={null} nothing={null} />
+              </>
             ) : null
           }
         />

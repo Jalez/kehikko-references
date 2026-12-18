@@ -33,7 +33,6 @@
  *   for the places that drop styles (Slack, mail), `&nbsp;`.
  */
 
-import type { EpicsReading } from './epics.ts'
 import type { StackPlace } from './markers.ts'
 import { stackHeading, stackLines, stacksOf, stackTree } from './stack.ts'
 
@@ -75,12 +74,8 @@ export function payloadOf(row: Copyable): Payload {
   }
 }
 
-/**
- * What a copy takes along. `whole`: a copy of an item's related references,
- * which carries its whole stack on purpose, whatever the choice.
- */
+/** What a copy takes along. These are the line formats `copy-choice.ts` makes every copy from. */
 export interface CopyOptions {
-  whole?: boolean
   /** Take the stacks the rows are in along. Off by default: a copy is the rows and nothing else. */
   stack?: boolean
   /**
@@ -88,8 +83,6 @@ export interface CopyOptions {
    * not copied is linked from here. One the reading has no URL for stays plain.
    */
   urls?: ReadonlyMap<string, string>
-  /** The project's spaces, for a copy as a list by space (`list-copy.ts`); null or absent: no headings. */
-  spaces?: EpicsReading | null
 }
 
 /** The ref → URL lookup a copy links its stack members from: every row of the reading that has one. */
@@ -101,7 +94,7 @@ export function urlsOf(rows: Iterable<{ ref: string; url: string | null }>): Map
 
 /** The stacks the rows are in, each once. */
 function stacksCopied(rows: Copyable[], options: CopyOptions): StackPlace[] {
-  if (!options.stack && !options.whole) return []
+  if (!options.stack) return []
   return stacksOf(rows).map(({ place }) => place)
 }
 

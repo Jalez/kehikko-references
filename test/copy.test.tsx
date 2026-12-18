@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 
 import { collect } from '@/live/collect.ts'
-import { copyPayload, idsOfAll, payloadOf, payloadOfAll, selectedInOrder } from '@/live/copy.ts'
-import { payloadFor, takesCopyKey, type CopyKey } from '@/view/copy-many.tsx'
+import { copyPayload, payloadOf, payloadOfAll, selectedInOrder } from '@/live/copy.ts'
+import { takesCopyKey, type CopyKey } from '@/view/copy-many.tsx'
 import { ReferenceList } from '@/view/reference-list.tsx'
 import { row } from './fixtures.ts'
 
@@ -137,12 +137,6 @@ describe('several references', () => {
     })
   })
 
-  test('ids only: space-separated, the same in both formats', () => {
-    expect(idsOfAll([mr, issue, third])).toEqual({ html: '!4013 #187 #3911', plain: '!4013 #187 #3911' })
-    expect(idsOfAll([{ ref: 'a<b', title: '', url: null }]).html).toBe('a&lt;b')
-    expect(payloadFor('ids', [mr, issue])).toEqual(idsOfAll([mr, issue]))
-    expect(payloadFor('linked', [mr, issue])).toEqual(payloadOfAll([mr, issue]))
-  })
 
   test('as listed on screen, each once, and only what is listed', () => {
     const shown = [mr, issue, third, { ...issue }]

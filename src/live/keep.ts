@@ -1,6 +1,7 @@
 import { LIMITS } from 'kehikot-module-protocol'
 
 import type { Seen, SeenBook } from './one-up.ts'
+import { choiceRead, choiceWritten, DEFAULT_CHOICE, type CopyChoice } from './copy-choice.ts'
 import { DEFAULT_ORDER, ORDER_LABELS, type Ordering } from './order.ts'
 
 /**
@@ -85,11 +86,11 @@ export interface Kept {
    */
   seen?: SeenBook
   /**
-   * Whether a copy takes the stacks along ("with stack"). Off unless the person turned it on, and
-   * written only then (`k`), so a string that never had it reads as off and one that is off is
-   * the string it always was. Additive under the same version.
+   * The copy's checklist (`copy-choice.ts`), as the person left it in this container: written (`c`) only when
+   * it is not the default, so a string that never had it reads as the default. Additive under the same
+   * version. It took over "with stack" (`k`), which is still read, as the choice with the stack ticked.
    */
-  stack?: boolean
+  copy?: CopyChoice
   /**
    * The read-failure notices closed on each kehikko (`trouble.ts`), by kehikko. Additive under the
    * same version, and the first thing dropped when the string would not fit: a closed notice that
@@ -144,10 +145,10 @@ function seenRead(raw: unknown): SeenBook | undefined {
  * kehikko goes first, then, in the last one left, the refs seen longest ago
  * (each then counts as unseen again only if it moved after the watermark).
  */
-function trimmed(ordering: Ordering, book: SeenBook, stack: boolean, quiet: QuietBook | undefined, grouped = false): string {
+function trimmed(ordering: Ordering, book: SeenBook, copy: string | undefined, quiet: QuietBook | undefined, grouped = false): string {
   const kept: SeenBook = { ...book }
   for (;;) {
-    const text = JSON.stringify({ v: VERSION, o: ordering, ...(stack ? { k: 1 } : {}), ...(grouped ? { g: 1 } : {}), ...(quiet ? { q: quiet } : {}), ...(Object.keys(kept).length ? { s: seenWritten(kept) } : {}) })
+    const text = JSON.stringify({ v: VERSION, o: ordering, ...(copy ? { c: copy } : {}), ...(grouped ? { g: 1 } : {}), ...(quiet ? { q: quiet } : {}), ...(Object.keys(kept).length ? { s: seenWritten(kept) } : {}) })
     if (text.length <= LIMITS.MODULE_STATE) return text
     const keys = Object.keys(kept)
     if (keys.length > 1) {
@@ -195,17 +196,17 @@ function quietRead(raw: unknown): QuietBook | undefined {
  * would be keeping something that belongs in this app's own store.
  */
 export function writing(kept: Kept): string {
-  const stack = kept.stack === true
+  const copy = kept.copy && choiceWritten(kept.copy) !== choiceWritten(DEFAULT_CHOICE) ? choiceWritten(kept.copy) : undefined
   const quiet = quietWritten(kept.quiet)
   const grouped = kept.grouped === true
-  const plain = (q: QuietBook | undefined) => JSON.stringify({ v: VERSION, o: kept.ordering, ...(stack ? { k: 1 } : {}), ...(grouped ? { g: 1 } : {}), ...(q ? { q } : {}) })
+  const plain = (q: QuietBook | undefined) => JSON.stringify({ v: VERSION, o: kept.ordering, ...(copy ? { c: copy } : {}), ...(grouped ? { g: 1 } : {}), ...(q ? { q } : {}) })
   if (!kept.seen || Object.keys(kept.seen).length === 0) {
     const text = plain(quiet)
     return text.length <= LIMITS.MODULE_STATE ? text : plain(undefined)
   }
   /* The closed notices go before any of what was seen does. */
-  if (quiet && trimmed(kept.ordering, kept.seen, stack, quiet, grouped).length > LIMITS.MODULE_STATE) return trimmed(kept.ordering, kept.seen, stack, undefined, grouped)
-  return trimmed(kept.ordering, kept.seen, stack, quiet, grouped)
+  if (quiet && trimmed(kept.ordering, kept.seen, copy, quiet, grouped).length > LIMITS.MODULE_STATE) return trimmed(kept.ordering, kept.seen, copy, undefined, grouped)
+  return trimmed(kept.ordering, kept.seen, copy, quiet, grouped)
 }
 
 /**
@@ -233,8 +234,8 @@ export function reading(state: string | null | undefined): Kept | null {
 
   const ordering = (Object.keys(ORDER_LABELS) as Ordering[]).find((value) => value === held.o) ?? DEFAULT_ORDER
   const seen = seenRead(held.s)
-  const stack = held.k === 1
+  const copy = choiceRead(held.c) ?? (held.k === 1 ? { ...DEFAULT_CHOICE, stack: true } : null)
   const quiet = quietRead(held.q)
   const grouped = held.g === 1
-  return { ordering, ...(seen ? { seen } : {}), ...(stack ? { stack } : {}), ...(quiet ? { quiet } : {}), ...(grouped ? { grouped } : {}) }
+  return { ordering, ...(seen ? { seen } : {}), ...(copy ? { copy } : {}), ...(quiet ? { quiet } : {}), ...(grouped ? { grouped } : {}) }
 }

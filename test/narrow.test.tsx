@@ -306,7 +306,7 @@ describe('the bar at the page’s end', () => {
         project={PROJECT}
         showing={7}
         total={24}
-        action={<SelectionMenu count={3} urls={[]} copied={null} onCopy={() => {}} onClear={() => {}} />}
+        action={<SelectionMenu count={3} urls={[]} copied={null} onClear={() => {}} />}
       />,
     )
     const bar = container.querySelector('[data-heading]') as HTMLElement

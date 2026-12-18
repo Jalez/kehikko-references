@@ -42,14 +42,16 @@ import {
   NothingPicked,
   Troubled,
 } from '@/view/absence.tsx'
-import { stacksOf } from '@/live/stack.ts'
-import { payloadFor, ReadingUrls, StackChoice, takesCopyKey, useCopyMany } from '@/view/copy-many.tsx'
+import { ReadingUrls, StackChoice, takesCopyKey, useCopied } from '@/view/copy-many.tsx'
+import { buildCopy, choosesSelected, copiedOf, DEFAULT_CHOICE, leftSaid, nothingSaid, rowsFor, type Built, type CopyAsks, type CopyChoice } from '@/live/copy-choice.ts'
+import { CopyMenu } from '@/view/copy-menu.tsx'
 import { Enricher } from '@/live/enrich.ts'
-import { decorate, forReview, leftShort, leftSaid, picked } from '@/live/for-review.ts'
+import { decorate } from '@/live/for-review.ts'
+import type { Reference } from '@/live/reference.ts'
 import { liveReader } from '@/wire/live.ts'
 import { ownersReader } from '@/wire/owners.ts'
 import { Heading } from '@/view/heading.tsx'
-import { CopyShownButton, SelectAllButton, SelectionMenu, type CopyShown, type SelectAll } from '@/view/selection-menu.tsx'
+import { SelectAllButton, SelectionMenu, type SelectAll } from '@/view/selection-menu.tsx'
 import { allShown } from '@/live/select-all.ts'
 import { followPicks } from '@/wire/picks.ts'
 import { batchNote, batchNoun, batchOf, batchRefs, spaceOptions, type BatchNote } from '@/live/batch.ts'
@@ -524,8 +526,8 @@ export function App() {
   const restored = useRef<string | null | undefined>(undefined)
   /* What each space has seen, by its instance key, for the one-up view's order (`live/one-up.ts`); kept with the order. */
   const [seenBook, setSeenBook] = useState<SeenBook>({})
-  /* "With stack": whether a copy takes the stacks along. Off until the person turns it on, and kept per space with the order. */
-  const [withStack, setWithStack] = useState(false)
+  /* The copy's checklist (`live/copy-choice.ts`): what a copy takes, as the person left it, kept per container with the order. */
+  const [copyChoice, setCopyChoice] = useState<CopyChoice>(DEFAULT_CHOICE)
   /* The read-failure notices closed in each space, by its instance key (`live/trouble.ts`), kept with the order. */
   const [quietBook, setQuietBook] = useState<QuietBook>({})
 
@@ -546,7 +548,7 @@ export function App() {
     const remembered = reading(kept) ?? { ordering: DEFAULT_ORDER }
     setOrdering(remembered.ordering)
     setSeenBook(remembered.seen ?? {})
-    setWithStack(remembered.stack === true)
+    setCopyChoice(remembered.copy ?? DEFAULT_CHOICE)
     setGrouped(remembered.grouped === true)
     setQuietBook(remembered.quiet ?? {})
   }, [kept])
@@ -569,7 +571,7 @@ export function App() {
    */
   useEffect(() => {
     if (restored.current === undefined) return
-    const now = writing({ ordering, seen: seenBook, stack: withStack, quiet: quietBook, grouped })
+    const now = writing({ ordering, seen: seenBook, copy: copyChoice, quiet: quietBook, grouped })
     /* Nothing is sent when the settings are still exactly what the host handed
        back. Restoring them sets state, which runs this effect, which would
        otherwise write the same string back on every single load — a call whose
@@ -578,7 +580,7 @@ export function App() {
     if (now === restored.current) return
     restored.current = now
     keep(now, 400)
-  }, [ordering, seenBook, withStack, quietBook, grouped, keep])
+  }, [ordering, seenBook, copyChoice, quietBook, grouped, keep])
 
   /**
    * The plain click: this row becomes the whole selection.
@@ -745,8 +747,6 @@ export function App() {
   /* Protocol 2.40.0: the footer the host draws is declared only where the host also carries out the
      selection's copy and open in the person's click; anywhere else the page keeps its own bar. */
   const footing = declaresFooter(drawsFooter, hostCarries)
-  /* "With stack" means something only while a selected row is in a stack. */
-  const selectedStacked = useMemo(() => stacksOf(selected).length > 0, [selected])
 
   /* "In epics": read from the host each time the menu opens, and worked out over the selection as it stands. */
   const [epicsRead, setEpicsRead] = useState<{ reading: EpicsReading } | { why: string } | null>(null)
@@ -767,31 +767,6 @@ export function App() {
   }, [epicsRead, selected, rows])
   /* The spaces a copy as a list is headed by: the same reading, when it has arrived; none outside a host. */
   const spaces = where === 'hosted' && epicsRead && 'reading' in epicsRead ? epicsRead.reading : null
-  const { copied, copy, noteCopied } = useCopyMany(selected, withStack, readingUrls, spaces)
-  /* "Copy all shown as a list": the whole filtered list, not held to the selection's cap (#792). */
-  const { copied: shownCopied, copy: copyShownNow, noteCopied: noteShownCopied } = useCopyMany(shown, false, readingUrls, spaces)
-  /* On the page's own press: with the spaces in hand, at once; otherwise the clipboard is given the list as a promise
-     in this press (`copyPayloadLater`) and the spaces are asked for while it waits. */
-  const copyShownList = useCallback(async () => {
-    if (where !== 'hosted' || spaces) return copyShownNow('list')
-    const later = readEpics().then((answer) => payloadFor('list', shown, { spaces: answer.ok ? answer.reading : null }))
-    const ok = await copyPayloadLater(later)
-    if (ok) noteShownCopied('list')
-    return ok
-  }, [where, spaces, copyShownNow, readEpics, shown, noteShownCopied])
-  const copyShown = useMemo<CopyShown | null>(
-    () =>
-      shown.length > selected.length
-        ? {
-            shown: shown.length,
-            /* The footer's copy needs the spaces read first; the page's own press reads them itself. */
-            ready: !footing || where !== 'hosted' || epicsRead !== null,
-            copied: shownCopied,
-            onCopy: () => void copyShownList(),
-          }
-        : null,
-    [shown.length, selected.length, footing, where, epicsRead, shownCopied, copyShownList],
-  )
   /* "Select all shown" (#792): every row the filtered list draws, added to what is selected. */
   const all = useMemo(() => allShown(selection, shown), [selection, shown])
   const selectAll = useMemo<SelectAll | null>(
@@ -862,30 +837,52 @@ export function App() {
     }
   }, [enricher, selected])
 
-  /* "Copy ready for review" (Jalez/kehikko#880, #89): what the list shows, narrowed to ready as it stands now, by space,
-     with reviewers. Nothing ready leaves the clipboard as it was. */
-  const readyShown = useMemo(() => picked(shown, { filter: 'ready-for-review' }).rows.length, [shown])
+  /**
+   * The copy: ONE way of making its text (`buildCopy`, `live/copy-choice.ts`), from the rows the checklist starts
+   * from and the checklist itself. The page's own Copy menu and ⌘C build it in the person's press (the clipboard
+   * is handed a promise, `copyPayloadLater`); the footer the host draws needs the text before the press, so it is
+   * built whenever what it is built from changes, and its Copy waits for it.
+   */
+  const { copied, say } = useCopied()
+  /* With nothing selected, or all of it, "Only the selected" means nothing: the copy is of what is shown. */
+  const offersSelected = choosesSelected(selected.length, shown.length)
+  const copyFrom = useMemo(() => rowsFor(copyChoice, shown, selected), [copyChoice, shown, selected])
   const readLive = useMemo(() => (where === 'hosted' ? liveReader(projectPath) : null), [where, projectPath])
-  const copyReady = useCallback(async (): Promise<Copied | null> => {
-    const list = forReview(shown, { filter: 'ready-for-review' }, where === 'hosted' ? spacesKept : null, enricher, readLive)
-    const ok = await copyPayloadLater(list.then((got) => (got.rows.length ? got.payload : Promise.reject(new Error('nothing is ready')))))
-    if (enricher) setEnriched((n) => n + 1)
-    const got = await list
-    if (!ok && got.rows.length) return null
-    const left = [...got.blocked, ...got.unsure]
-    return { count: got.rows.length, stacks: 0, plain: got.payload.plain, ...(left.length ? { left: { short: leftShort(got), full: `Left out: ${leftSaid(left)}` } } : {}) }
-  }, [shown, where, spacesKept, enricher, readLive])
+  const copySpaces = where === 'hosted' ? (spaces ?? spacesKept) : null
+  const asks = useMemo<CopyAsks>(() => ({ spaces: copySpaces, urls: readingUrls, enricher, reader: readLive }), [copySpaces, readingUrls, enricher, readLive])
+  const copyNow = useCallback(
+    async (choice: CopyChoice, from: readonly Reference[]) => {
+      if (from.length === 0) return
+      const built = buildCopy(from, choice, asks)
+      const ok = await copyPayloadLater(built.then((got) => (got.rows.length ? got.payload : Promise.reject(new Error('nothing to copy')))))
+      if (enricher && choice.reviewer) setEnriched((n) => n + 1)
+      const got = await built
+      const what = copiedOf(got, choice)
+      if (ok || (got.rows.length === 0 && what.left)) say(what)
+    },
+    [asks, enricher, say],
+  )
+  const tick = useCallback((key: keyof CopyChoice, on: boolean) => setCopyChoice((now) => ({ ...now, [key]: on })), [])
+  const [footerBuilt, setFooterBuilt] = useState<{ from: Reference[]; choice: CopyChoice; asks: CopyAsks; built: Built } | null>(null)
+  useEffect(() => {
+    if (!footing || copyFrom.length === 0) return
+    let standing = true
+    void buildCopy(copyFrom, copyChoice, asks).then((built) => standing && setFooterBuilt({ from: copyFrom, choice: copyChoice, asks, built }))
+    return () => {
+      standing = false
+    }
+  }, [footing, copyFrom, copyChoice, asks])
+  const builtNow = footerBuilt && footerBuilt.from === copyFrom && footerBuilt.choice === copyChoice && footerBuilt.asks === asks ? footerBuilt.built : null
 
   footerPress.current = (item, value, carried) =>
     footerPressed(
       item,
       value,
       {
-        copied: noteCopied,
-        setStack: setWithStack,
+        copied: () => void (builtNow && say(copiedOf(builtNow, copyChoice))),
+        setChoice: tick,
         clear: () => select([]),
         selectAll: () => selectAll?.refused === null && selectAll.onSelect(),
-        shownCopied: () => noteShownCopied('list'),
         moveTo: (id) => {
           const space = batch?.spaces?.find((one) => one.id === id)
           if (batch && space) batch.onMove(space)
@@ -904,11 +901,12 @@ export function App() {
       const textSelected = (document.getSelection()?.toString() ?? '') !== ''
       if (!takesCopyKey(event, list.current, textSelected)) return
       event.preventDefault()
-      void copy('linked')
+      /* ⌘C is a copy of the selection, each line as the checklist says. */
+      void copyNow({ ...copyChoice, selected: true, ready: false }, selected)
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [selected, copy])
+  }, [selected, copyNow, copyChoice])
 
   /**
    * Scrolling to the row a `goto` landed on, once it is actually drawn.
@@ -1007,12 +1005,6 @@ export function App() {
             openable: selected.filter((row) => Boolean(row.url)).length,
             copied,
             epics: where === 'hosted' ? inEpicsState : null,
-            stacked: selectedStacked,
-            withStack,
-            linked: payloadFor('linked', selected, { stack: withStack, urls: readingUrls }),
-            ids: payloadFor('ids', selected, { stack: withStack, urls: readingUrls }),
-            list: payloadFor('list', selected, { spaces }),
-            listReading: where === 'hosted' && inEpicsState.state === 'reading',
             urls: selected.flatMap((row) => (row.url ? [row.url] : [])),
           }
         : null,
@@ -1021,13 +1013,30 @@ export function App() {
         menu: menuSaid,
         trouble: troubleNow,
         selectAll: selectAll ? { shown: selectAll.shown, refused: selectAll.refused } : null,
-        copyShown: copyShown
-          ? { shown: copyShown.shown, copied: shownCopied, list: copyShown.ready ? payloadFor('list', shown, { spaces }) : null }
+        copy: shown.length
+          ? {
+              choice: copyChoice,
+              offersSelected,
+              text: builtNow && builtNow.rows.length ? builtNow.payload : null,
+              working:
+                copyChoice.bySpace && where === 'hosted' && !copySpaces
+                  ? 'Reading the spaces the references are in.'
+                  : builtNow
+                    ? null
+                    : copyChoice.ready
+                      ? 'Checking which are ready for review as they stand now.'
+                      : 'Working out what to copy.',
+              nothing:
+                builtNow && !builtNow.rows.length
+                  ? [nothingSaid(0, copyChoice), builtNow.blocked.length + builtNow.unsure.length ? `Left out: ${leftSaid([...builtNow.blocked, ...builtNow.unsure])}` : ''].filter(Boolean).join(' ').slice(0, 400)
+                  : null,
+              copied,
+            }
           : null,
         batch: batch ? { noun: batch.noun, spaces: batch.spaces } : null,
       },
     )
-  }, [troubleNow, listed, sight, shown.length, rows.length, sifting.scope, sifting.only, fresh.size, selected, selectedStacked, withStack, readingUrls, spaces, copied, where, inEpicsState, oneUp, ordered.length, oneUpAt.at, menuSaid, selectAll, copyShown, shownCopied, shown, batch])
+  }, [troubleNow, listed, sight, shown.length, rows.length, sifting.scope, sifting.only, fresh.size, selected, copied, where, inEpicsState, oneUp, ordered.length, oneUpAt.at, menuSaid, selectAll, copyChoice, offersSelected, builtNow, copySpaces, batch])
   useEffect(() => {
     if (footing) footer(footerNow)
   }, [footing, footerNow, footer])
@@ -1087,7 +1096,7 @@ export function App() {
        widest inside a column two hundred pixels across. So the heading asks
        this element how wide it is. The list's rows do not: their columns come
        from the list's own measured width (`live/columns.ts`). */
-    <StackChoice.Provider value={withStack}>
+    <StackChoice.Provider value={copyChoice.stack}>
     <ReadingUrls.Provider value={readingUrls}>
     <div data-kehikot-page ref={frame} className="@container/frame flex h-full flex-col">
       {/*
@@ -1179,7 +1188,7 @@ export function App() {
         )}
       </div>
       {itemMenu.menu && (
-        <ItemMenu at={itemMenu.menu} rows={rows} shown={oneUp ? ordered : shown} onClose={itemMenu.close} onCopied={onMenuCopied} stack={withStack} onStack={setWithStack} ready={{ count: readyShown, copy: copyReady }} />
+        <ItemMenu at={itemMenu.menu} rows={rows} shown={oneUp ? ordered : shown} onClose={itemMenu.close} onCopied={onMenuCopied} stack={copyChoice.stack} onStack={(on) => tick('stack', on)} />
       )}
       {/*
         The table's heading, which is the only chrome left, and the module's footer:
@@ -1217,30 +1226,36 @@ export function App() {
             ) : null
           }
           action={
-            selected.length >= 1 ? (
-              <SelectionMenu
-                count={selected.length}
-                urls={selected.map((row) => row.url)}
-                copied={copied}
-                onCopy={(kind) => void copy(kind)}
-                stacked={selectedStacked}
-                withStack={withStack}
-                onStack={setWithStack}
-                onClear={() => select([])}
-                epics={where === 'hosted' ? inEpicsState : null}
-                onOpen={readEpicsNow}
-                onGo={(slug) => void goToEpic(slug)}
-                selectAll={selectAll}
-                copyShown={copyShown}
-                batch={batch}
-              />
-            ) : selectAll || copyShown || batch ? (
-              <>
-                {selectAll && <SelectAllButton selectAll={selectAll} />}
-                {copyShown && <CopyShownButton copy={copyShown} />}
-                {batch && <ShownMenu batch={batch} onOpen={readEpicsNow} />}
-              </>
-            ) : null
+            <>
+              {selected.length >= 1 ? (
+                <SelectionMenu
+                  count={selected.length}
+                  urls={selected.map((row) => row.url)}
+                  copied={copied}
+                  onClear={() => select([])}
+                  epics={where === 'hosted' ? inEpicsState : null}
+                  onOpen={readEpicsNow}
+                  onGo={(slug) => void goToEpic(slug)}
+                  selectAll={selectAll}
+                  batch={batch}
+                />
+              ) : (
+                <>
+                  {selectAll && <SelectAllButton selectAll={selectAll} />}
+                  {batch && <ShownMenu batch={batch} onOpen={readEpicsNow} />}
+                </>
+              )}
+              {shown.length > 0 && (
+                <CopyMenu
+                  choice={copyChoice}
+                  offersSelected={offersSelected}
+                  onTick={tick}
+                  onCopy={() => void copyNow(copyChoice, copyFrom)}
+                  copied={copied}
+                  nothing={nothingSaid(copyFrom.length, { ...copyChoice, ready: false })}
+                />
+              )}
+            </>
           }
         />
       )}

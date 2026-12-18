@@ -1,8 +1,8 @@
 import type { Enricher } from './enrich.ts'
 import type { EpicsReading } from './epics.ts'
-import { forgeRef, pathSaid, placesOf, reviewPayload, spacesIn, type Listed } from './list-copy.ts'
-import { LIVE_MOST, liveAsk, type Live, type LiveReader } from './live-check.ts'
-import type { Payload } from './copy.ts'
+import { forgeRef, pathSaid, placesOf, spacesIn } from './list-copy.ts'
+import type { LiveReader } from './live-check.ts'
+import { buildCopy, type Built, type CopyChoice } from './copy-choice.ts'
 import type { Reference } from './reference.ts'
 import { draftsShown, readyForReview, suggestReviewer, type Suggestion } from './review.ts'
 
@@ -61,55 +61,26 @@ export function myChanges<Row extends Reference>(rows: readonly Row[]): Row[] | 
   return rows.filter((row) => row.kind === 'change' && row.myRoles?.includes('author'))
 }
 
-/** A change that is not in the list, and why in a few words. */
-export interface Left {
-  ref: string
-  why: string
-}
+export type { Left } from './copy-choice.ts'
+export { leftSaid, leftShort } from './copy-choice.ts'
 
-export interface ForReview {
-  payload: Payload
-  rows: Reference[]
+export interface ForReview extends Built {
   unknown: string[]
-  /** Ready by the reading, blocked as they stand now. */
-  blocked: Left[]
-  /** Could not be told: not checked, or pushed to since the reading. */
-  unsure: Left[]
 }
 
-/** The rows of a ready-for-review pick as they stand now: the ready ones, marked when reviewed before, and the rest with why. */
-async function standing(rows: readonly Reference[], reader: LiveReader | null): Promise<{ blocked: Left[]; unsure: Left[]; ready: (Reference & Listed)[] }> {
-  const asks = rows.slice(0, LIVE_MOST).flatMap((row) => liveAsk(row) ?? [])
-  const live: ReadonlyMap<string, Live> = reader && asks.length ? await reader(asks).catch(() => new Map()) : new Map()
-  const ready: (Reference & Listed)[] = []
-  const blocked: Left[] = []
-  const unsure: Left[] = []
-  rows.forEach((row, i) => {
-    const missing = i >= LIVE_MOST ? `only ${LIVE_MOST} are checked at once` : row.forge ? 'not checked' : 'its target branch is not known'
-    const said = readyForReview(row, live.get(row.ref) ?? { at: 'unknown', why: missing })
-    if (said.ready) ready.push({ ...row, ...(said.again ? { again: said.again } : {}) })
-    else (said.unknown ? unsure : blocked).push({ ref: forgeRef(row), why: said.why })
-  })
-  return { ready, blocked, unsure }
-}
+/** What a list for review is, as the page's checklist says it: by space, linked, with reviewers. */
+export const FOR_REVIEW: CopyChoice = { selected: false, ready: false, bySpace: true, links: true, stack: false, reviewer: true }
 
 /**
- * The list: the rows picked, their suggested reviewers (asked lazily, `enrich.ts`), grouped by space.
- * Ready for review is checked with `reader` first; with none, nothing can be said to be ready.
+ * The list: the rows picked, through the one copy (`buildCopy`): ready for review is checked as it stands now
+ * with `reader` (with none, nothing can be said to be ready), reviewers asked lazily (`enrich.ts`), grouped by space.
  */
 export async function forReview(rows: readonly Reference[], pick: Pick, reading: EpicsReading | null, enricher: Enricher | null, reader: LiveReader | null): Promise<ForReview> {
-  const chosen = picked(rows, pick)
-  const checked = 'filter' in pick && pick.filter === 'ready-for-review' ? await standing(chosen.rows, reader) : null
-  const kept: (Reference & Listed)[] = checked ? checked.ready : chosen.rows
-  /* One reviewed before names who did; only the others need a suggestion. With no enricher (no host to ask), the summary's rules. */
-  const first = kept.filter((row) => !row.again)
-  const suggestions = enricher ? await enricher.suggest(first) : new Map(first.map((row) => [row.ref, suggestReviewer(row)]))
-  const listed = kept.map((row) => ({ ...row, suggested: suggestions.get(row.ref) ?? null }))
-  return { payload: reviewPayload(listed, reading), rows: kept, unknown: chosen.unknown, blocked: checked?.blocked ?? [], unsure: checked?.unsure ?? [] }
+  const ready = 'filter' in pick && pick.filter === 'ready-for-review'
+  const chosen = ready ? { rows: [...rows], unknown: [] } : picked(rows, pick)
+  const built = await buildCopy(chosen.rows, { ...FOR_REVIEW, ready }, { spaces: reading, enricher, reader })
+  return { ...built, unknown: chosen.unknown }
 }
-
-/** Changes left out, as one line: `!12 (conflicts with main), !15 (not checked)`. */
-export const leftSaid = (left: readonly Left[]): string => left.map((one) => `${one.ref} (${one.why})`).join(', ')
 
 /**
  * The rows as the page draws them: each with the spaces that name it (once they are read) and, on a
@@ -134,7 +105,3 @@ export function decorate<Row extends Reference>(
     }
   })
 }
-
-/** How many were left out and of which kind, for the footer: `2 blocked, 1 not known`. */
-export const leftShort = (got: { blocked: readonly Left[]; unsure: readonly Left[] }): string =>
-  [got.blocked.length && `${got.blocked.length} blocked`, got.unsure.length && `${got.unsure.length} not known`].filter(Boolean).join(', ')

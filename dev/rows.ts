@@ -5,6 +5,7 @@
  */
 import { footerItems } from '../src/live/footer.ts'
 import { orderItem } from '../src/live/order.ts'
+import { DEFAULT_CHOICE } from '../src/live/copy-choice.ts'
 
 const NOW = Date.parse('2026-08-27T12:00:00Z')
 const facts = { project: '/Users/somebody/Projects/harbour', showing: 412, total: 412, at: '2026-08-27T11:58:00Z', now: NOW }
@@ -16,7 +17,7 @@ export function rowsStates() {
       header: [orderItem('moved')],
       footer: footerItems(facts, null, {
         batch: { noun: 'all 412 shown', spaces: [{ id: 'harbour', label: 'Harbour' }, { id: 'harbour/docks', label: 'Harbour › Docks' }] },
-        copyShown: { shown: 412, copied: null, list: { plain: '### Harbour\n\n- [!12](https://gitlab.com/g/p/-/merge_requests/12) Migrate the store' } },
+        copy: { choice: { ...DEFAULT_CHOICE, bySpace: true }, offersSelected: false, text: { plain: '### Harbour\n\n- [!12](https://gitlab.com/g/p/-/merge_requests/12) Migrate the store' }, copied: null },
       }),
       state: true,
     },
@@ -49,12 +50,9 @@ export function rowsStates() {
               { slug: 'an-epic', title: 'The open one', count: 1, of: 1, parts: ['Wiring'], open: true },
             ],
           },
-          linked: { plain: '#12 Migrate the store' },
-          ids: { plain: '#12' },
-          list: { plain: '### Another epic\n\n- [#12](https://github.com/o/r/issues/12) Migrate the store' },
           urls: ['https://github.com/o/r/issues/12'],
         },
-        { position: '3 of 412', selectAll: { shown: 412, refused: 'At most 32 references can be selected at once, and this would be 412. Narrow the list first.' } },
+        { position: '3 of 412', copy: { choice: DEFAULT_CHOICE, offersSelected: true, text: { plain: '[#12](https://github.com/o/r/issues/12) Migrate the store' }, copied: null }, selectAll: { shown: 412, refused: 'At most 32 references can be selected at once, and this would be 412. Narrow the list first.' } },
       ),
       state: true,
     },

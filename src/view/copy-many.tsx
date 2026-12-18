@@ -1,14 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 
-import type { EpicsReading } from '@/live/epics.ts'
-import { copyPayload, idsOfAll, payloadOfAll, type Copied, type CopyOptions } from '@/live/copy.ts'
-import { listBySpace, type Listed } from '@/live/list-copy.ts'
-import { stacksOf } from '@/live/stack.ts'
+import type { Copied } from '@/live/copy.ts'
 
 /**
- * Copying the selected references at once: one line each, linked, with their
- * titles (the single row's copy, repeated), or just their ids space-separated.
- * The selection menu (`selection-menu.tsx`) and Cmd+C both use what is here.
+ * What copying several references at once shares: whether the row's own copy takes its
+ * stack, every row's address, when ⌘C is this page's, and what a copy said.
  *
  * Drawn in the page, never as a header item: a header press reaches this page as
  * a message, and a clipboard write needs the person's own press in this frame.
@@ -28,15 +24,6 @@ export const useStackChoice = () => useContext(StackChoice)
  */
 export const ReadingUrls = createContext<ReadonlyMap<string, string>>(new Map())
 export const useReadingUrls = () => useContext(ReadingUrls)
-
-/** The three things a copy of several rows can be: linked lines, ids, or a list under a heading per space. */
-export type CopyKind = 'linked' | 'ids' | 'list'
-
-/** What to put on the clipboard for `kind`. */
-export function payloadFor(kind: CopyKind, rows: Listed[], options: CopyOptions = {}) {
-  if (kind === 'list') return listBySpace(rows, options.spaces ?? null)
-  return kind === 'ids' ? idsOfAll(rows, options) : payloadOfAll(rows, options)
-}
 
 /** The parts of a keydown this rule reads; a real `KeyboardEvent` is one. */
 export interface CopyKey {
@@ -67,45 +54,20 @@ export function takesCopyKey(event: CopyKey, list: Element | null, textSelected:
   return element === element.ownerDocument.body || (list !== null && list.contains(element))
 }
 
-/** What a copy of `rows` as `kind` takes: how many, how many stacks came along, and the text. */
-export function copiedOf(kind: CopyKind, rows: Listed[], options: CopyOptions = {}): Copied {
-  return { count: rows.length, stacks: kind !== 'list' && (options.stack || options.whole) ? stacksOf(rows).length : 0, plain: payloadFor(kind, rows, options).plain }
-}
-
 /**
- * The copy itself and what it said: `copied` is what was copied — how many,
- * how many stacks came along, and the text — for a few seconds after, or null.
- * One place, so the bar, the footer and Cmd+C say the same.
+ * What a copy said a moment ago: `copied` is what was copied — how many, how many stacks came along, the
+ * text, and what was left out — for a few seconds after, or null. One place, so the bar, the footer and ⌘C
+ * say the same. The copy itself is `buildCopy`'s (`live/copy-choice.ts`); this only says it.
  */
-export function useCopyMany(rows: Listed[], stack = false, urls?: ReadonlyMap<string, string>, spaces: EpicsReading | null = null) {
+export function useCopied() {
   const [copied, setCopied] = useState<Copied | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), [])
   const say = useCallback((what: Copied) => {
     setCopied(what)
     if (timer.current) clearTimeout(timer.current)
-    /* Long enough to read what came along, short enough not to linger over the next selection. */
-    timer.current = setTimeout(() => setCopied(null), what.stacks > 0 ? 4000 : 1500)
+    /* Long enough to read what came along or was left out, short enough not to linger over the next selection. */
+    timer.current = setTimeout(() => setCopied(null), what.stacks > 0 || what.left ? 4000 : 1500)
   }, [])
-  const copy = useCallback(
-    (kind: CopyKind) => {
-      if (rows.length === 0) return Promise.resolve(false)
-      const what = copiedOf(kind, rows, { stack, urls, spaces })
-      return copyPayload(payloadFor(kind, rows, { stack, urls, spaces })).then((ok) => {
-        if (!ok) return false
-        say(what)
-        return true
-      })
-    },
-    [rows, say, stack, urls, spaces],
-  )
-  /* The host wrote the clipboard itself, in the person's click (protocol 2.40.0): say it was copied, as a copy here would. */
-  const noteCopied = useCallback(
-    (kind: CopyKind = 'linked') => {
-      if (rows.length === 0) return
-      say(copiedOf(kind, rows, { stack, urls, spaces }))
-    },
-    [rows, say, stack, urls, spaces],
-  )
-  return { copied, copy, noteCopied }
+  return { copied, say }
 }

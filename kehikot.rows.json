@@ -50,12 +50,69 @@
         "optional": true
       },
       {
-        "kind": "run",
-        "id": "copy-shown",
-        "label": "Copy list",
+        "kind": "toggle",
+        "id": "copy-ready",
+        "label": "Only ready for review",
+        "group": "Include",
+        "checked": false,
         "align": "end",
         "optional": true,
-        "tooltip": "Copy all 412 references shown as a Markdown list, a heading per space, selected or not.",
+        "actsOn": "count",
+        "tooltip": "Only the open changes ready for review as they stand now. What could not be checked is left out and said."
+      },
+      {
+        "kind": "toggle",
+        "id": "copy-bySpace",
+        "label": "By space",
+        "group": "Group",
+        "checked": true,
+        "align": "end",
+        "optional": true,
+        "actsOn": "count",
+        "tooltip": "A heading per space, a bullet per reference. Off: one line after another."
+      },
+      {
+        "kind": "toggle",
+        "id": "copy-links",
+        "label": "Titles and links",
+        "group": "Each line",
+        "checked": true,
+        "align": "end",
+        "optional": true,
+        "actsOn": "count",
+        "tooltip": "Each reference linked, then its title. Off: the ids alone."
+      },
+      {
+        "kind": "toggle",
+        "id": "copy-stack",
+        "label": "Stack tree",
+        "group": "Each line",
+        "checked": false,
+        "align": "end",
+        "optional": true,
+        "actsOn": "count",
+        "tooltip": "Each stack a copied reference is in, drawn whole as a tree."
+      },
+      {
+        "kind": "toggle",
+        "id": "copy-reviewer",
+        "label": "Suggested reviewer",
+        "group": "Each line",
+        "checked": false,
+        "align": "end",
+        "optional": true,
+        "actsOn": "count",
+        "tooltip": "Who could review each change, or who reviewed it before its newest commits."
+      },
+      {
+        "kind": "run",
+        "id": "copy",
+        "label": "Copy",
+        "group": "Copy",
+        "align": "end",
+        "optional": true,
+        "actsOn": "count",
+        "tooltip": "Copy what the ticks above say.",
         "copy": {
           "plain": "### Harbour\n\n- [!12](https://gitlab.com/g/p/-/merge_requests/12) Migrate the store"
         }
@@ -283,36 +340,82 @@
         "open": "https://github.com/o/r/issues/12"
       },
       {
+        "kind": "toggle",
+        "id": "copy-selected",
+        "label": "Only the selected",
+        "group": "Include",
+        "checked": true,
+        "align": "end",
+        "optional": true,
+        "actsOn": "count",
+        "tooltip": "Copy the selected references. Off: every reference the list shows."
+      },
+      {
+        "kind": "toggle",
+        "id": "copy-ready",
+        "label": "Only ready for review",
+        "group": "Include",
+        "checked": false,
+        "align": "end",
+        "optional": true,
+        "actsOn": "count",
+        "tooltip": "Only the open changes ready for review as they stand now. What could not be checked is left out and said."
+      },
+      {
+        "kind": "toggle",
+        "id": "copy-bySpace",
+        "label": "By space",
+        "group": "Group",
+        "checked": false,
+        "align": "end",
+        "optional": true,
+        "actsOn": "count",
+        "tooltip": "A heading per space, a bullet per reference. Off: one line after another."
+      },
+      {
+        "kind": "toggle",
+        "id": "copy-links",
+        "label": "Titles and links",
+        "group": "Each line",
+        "checked": true,
+        "align": "end",
+        "optional": true,
+        "actsOn": "count",
+        "tooltip": "Each reference linked, then its title. Off: the ids alone."
+      },
+      {
+        "kind": "toggle",
+        "id": "copy-stack",
+        "label": "Stack tree",
+        "group": "Each line",
+        "checked": false,
+        "align": "end",
+        "optional": true,
+        "actsOn": "count",
+        "tooltip": "Each stack a copied reference is in, drawn whole as a tree."
+      },
+      {
+        "kind": "toggle",
+        "id": "copy-reviewer",
+        "label": "Suggested reviewer",
+        "group": "Each line",
+        "checked": false,
+        "align": "end",
+        "optional": true,
+        "actsOn": "count",
+        "tooltip": "Who could review each change, or who reviewed it before its newest commits."
+      },
+      {
         "kind": "run",
         "id": "copy",
         "label": "Copy",
+        "group": "Copy",
         "align": "end",
         "optional": true,
-        "tooltip": "Copy the selected references with links and titles.",
+        "actsOn": "count",
+        "tooltip": "Copy what the ticks above say.",
         "copy": {
-          "plain": "#12 Migrate the store"
-        }
-      },
-      {
-        "kind": "run",
-        "id": "copy-ids",
-        "label": "Copy ids",
-        "align": "end",
-        "optional": true,
-        "tooltip": "Copy the ids of the selected references, nothing else.",
-        "copy": {
-          "plain": "#12"
-        }
-      },
-      {
-        "kind": "run",
-        "id": "copy-list",
-        "label": "Copy list",
-        "align": "end",
-        "optional": true,
-        "tooltip": "Copy the selected references as a Markdown list, a heading per space, each linked with its title.",
-        "copy": {
-          "plain": "### Another epic\n\n- [#12](https://github.com/o/r/issues/12) Migrate the store"
+          "plain": "[#12](https://github.com/o/r/issues/12) Migrate the store"
         }
       },
       {

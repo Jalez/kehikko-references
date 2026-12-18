@@ -1,16 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 
 import { collect } from '@/live/collect.ts'
-import { copiedSaid, HARD_BREAK, idsOfAll, payloadOfAll, urlsOf } from '@/live/copy.ts'
-import { footerItems, footerPressed } from '@/live/footer.ts'
+import { HARD_BREAK, idsOfAll, payloadOfAll, urlsOf } from '@/live/copy.ts'
 import { stackPlaces, stackSaid, type StackMember } from '@/live/markers.ts'
 import { isForked, stackLines, stackPath, stackSentence, stacksOf, stackTree } from '@/live/stack.ts'
-import { copiedOf } from '@/view/copy-many.tsx'
 import { overview } from '@/view/reference-row.tsx'
 import { ReferenceList } from '@/view/reference-list.tsx'
-import { footerItemsSchema, trackerRowSchema } from 'kehikot-module-protocol'
-import { SelectionMenu } from '@/view/selection-menu.tsx'
+import { trackerRowSchema } from 'kehikot-module-protocol'
 import { row } from './fixtures.ts'
 
 /**
@@ -125,101 +122,8 @@ describe('the marker', () => {
   })
 })
 
-describe('a copy takes no stack unless asked', () => {
-  const line = collect(LINE)
-  const fork = collect(FORK)
 
-  test('off is the default: the lines and nothing else, in both formats', () => {
-    expect(payloadOfAll(line).plain.split('\n')).toHaveLength(3)
-    expect(payloadOfAll(line).plain).not.toContain('Stack')
-    expect(payloadOfAll(line).html).not.toContain('Stack')
-    expect(payloadOfAll(fork).plain).not.toContain('bottom first')
-    expect(payloadOfAll(line, { stack: false })).toEqual(payloadOfAll(line))
-  })
-  test('Copy ids off is just the ids, one line, and the same in html', () => {
-    expect(idsOfAll(line)).toEqual({ plain: '#21 #22 #23', html: '#21 #22 #23' })
-    expect(idsOfAll([line[0]!]).plain).toBe('#21')
-    expect(idsOfAll(fork).plain).toBe(fork.map((r) => r.ref).join(' '))
-  })
-  test('on copies the same rows, inside their stack', () => {
-    const on = payloadOfAll(line, WITH).plain
-    for (const one of payloadOfAll(line).plain.split('\n')) expect(on).toContain(one)
-    expect(idsOfAll(line, WITH).plain).toBe('#21 #22 #23\n\nStack, bottom first: #21 → #22 → #23')
-  })
-  test('related is the stack by definition: whole, whatever the choice', () => {
-    expect(idsOfAll(line, { whole: true }).plain).toContain('Stack, bottom first: #21 → #22 → #23')
-    expect(idsOfAll(line, { whole: true, stack: false }).plain).toContain('Stack, bottom first')
-  })
-  test('what was copied says no stack when none came along', () => {
-    expect(copiedOf('ids', fork)).toMatchObject({ count: fork.length, stacks: 0 })
-    expect(copiedOf('ids', fork, WITH).stacks).toBe(1)
-    expect(copiedOf('linked', fork).plain).not.toContain('Stack')
-  })
-})
 
-describe('the footer: With stack beside Copy, only where there is a stack', () => {
-  const facts = { project: '/p', showing: 4, total: 4, scope: null, at: null, unread: [] }
-  const ids = (items: ReturnType<typeof footerItems>) => items.map((i) => i.id)
-
-  test('not drawn when no selected row is in a stack', () => {
-    const items = footerItems(facts, { count: 2, openable: 2, copied: null, epics: null, stacked: false })
-    expect(ids(items)).not.toContain('with-stack')
-    expect(ids(footerItems(facts, { count: 2, openable: 2, copied: null, epics: null }))).not.toContain('with-stack')
-  })
-  test('drawn right after the two copies, off by default, and a toggle the schema accepts', () => {
-    const items = footerItems(facts, { count: 2, openable: 2, copied: null, epics: null, stacked: true })
-    expect(footerItemsSchema.safeParse(items).success).toBe(true)
-    const at = ids(items).indexOf('with-stack')
-    expect(ids(items).slice(at - 2, at)).toEqual(['copy', 'copy-ids'])
-    expect(items[at]).toMatchObject({ kind: 'toggle', label: 'With stack', checked: false })
-    const on = footerItems(facts, { count: 2, openable: 2, copied: null, epics: null, stacked: true, withStack: true })
-    expect(on.find((i) => i.id === 'with-stack')).toMatchObject({ checked: true })
-    expect(on.find((i) => i.id === 'copy-ids')!.tooltip).toContain('stacks')
-    expect(items.find((i) => i.id === 'copy-ids')!.tooltip).not.toContain('stacks')
-  })
-  test('pressing it sets the choice; it needs a true or a false', async () => {
-    const got: boolean[] = []
-    const acts = { copied: () => {}, setStack: (on: boolean) => void got.push(on), clear: () => {}, goToEpic: async () => true }
-    expect(await footerPressed('with-stack', true, acts)).toBeUndefined()
-    expect(await footerPressed('with-stack', false, acts)).toBeUndefined()
-    expect(await footerPressed('with-stack', 'x', acts)).toContain('true or false')
-    expect(got).toEqual([true, false])
-  })
-})
-
-describe('the selection menu: With stack only where there is a stack', () => {
-  const draw = (stacked: boolean, withStack = false, onStack: (on?: boolean) => void = () => {}) =>
-    render(<SelectionMenu count={2} urls={[]} copied={null} onCopy={() => {}} onClear={() => {}} stacked={stacked} withStack={withStack} onStack={onStack} />)
-  const open = async (container: HTMLElement) => {
-    const trigger = container.querySelector('button') as HTMLElement
-    trigger.focus()
-    act(() => {
-      fireEvent.keyDown(trigger, { key: 'Enter' })
-    })
-    await waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull())
-  }
-
-  test('hidden with nothing stacked selected; drawn, unchecked, with a stack', async () => {
-    const none = draw(false)
-    await open(none.container)
-    expect(document.querySelector('[data-item="ids"]')).not.toBeNull()
-    expect(document.querySelector('[data-item="stack"]')).toBeNull()
-    cleanup()
-    const some = draw(true)
-    await open(some.container)
-    const box = document.querySelector('[data-item="stack"]')!
-    expect(box.getAttribute('role')).toBe('menuitemcheckbox')
-    expect(box.getAttribute('aria-checked')).toBe('false')
-    expect(box.textContent).toContain('With stack')
-  })
-  test('choosing it reports the new choice', async () => {
-    const got: boolean[] = []
-    const some = draw(true, false, (on?: boolean) => void got.push(on as boolean))
-    await open(some.container)
-    fireEvent.click(document.querySelector('[data-item="stack"]')!)
-    expect(got).toEqual([true])
-  })
-})
 
 describe('a copy takes the stack along', () => {
   const fork = collect(FORK)
@@ -307,27 +211,6 @@ describe('a copy takes the stack along', () => {
     expect(stackLines(stacksOf(picked)[1]!.place)).toEqual(['#21 → #22 → #23'])
   })
 
-  test('what was copied is said: in the bar and the footer, the text in the footer’s tooltip', async () => {
-    expect(copiedSaid({ count: 3, stacks: 0 })).toBe('Copied 3')
-    expect(copiedSaid({ count: 2, stacks: 1 })).toBe('Copied 2 + stack')
-    expect(copiedSaid({ count: 4, stacks: 2 })).toBe('Copied 4 + 2 stacks')
-    const copied = copiedOf('linked', pick('#13'), WITH)
-    expect(copied).toMatchObject({ count: 1, stacks: 1 })
-    const items = footerItems(
-      { project: '/p', showing: 4, total: 4, scope: null, at: null, unread: [] },
-      { count: 1, openable: 1, copied, epics: null },
-    )
-    const selected = items.find((item) => item.id === 'selected')!
-    expect(selected).toMatchObject({ text: 'Copied 1 + stack' })
-    expect((selected as { tooltip?: string }).tooltip).toContain(`[#13](${fork[1]!.url}) left`)
-    expect((selected as { tooltip: string }).tooltip.length).toBeLessThanOrEqual(240)
-    /* The footer's press says which copy the host carried. */
-    const kinds: string[] = []
-    const acts = { copied: (kind: string) => void kinds.push(kind), clear: () => {}, setStack: () => {}, goToEpic: async () => true }
-    await footerPressed('copy', undefined, acts, 'copy')
-    await footerPressed('copy-ids', undefined, acts, 'copy')
-    expect(kinds).toEqual(['linked', 'ids'])
-  })
 })
 
 /**

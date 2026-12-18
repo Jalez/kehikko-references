@@ -1,5 +1,6 @@
 import { stacksOf } from './stack.ts'
-import { idsOfAll, payloadOfAll, urlsOf, type Copied, type Payload } from './copy.ts'
+import { urlsOf, type Copied, type Payload } from './copy.ts'
+import { DEFAULT_CHOICE, formatCopy } from './copy-choice.ts'
 import { relatedOf } from './one-up.ts'
 import type { Reference } from './reference.ts'
 
@@ -8,7 +9,7 @@ import type { Reference } from './reference.ts'
  * press on a row or card) copies. Pure: `view/item-menu.tsx` draws it.
  *
  * Three scopes, each as a linked copy (the titles, linked) or as ids only, and
- * with the stacks the rows are in only when the person turned "With stack" on:
+ * with the stacks the rows are in only when the person ticked "Stack tree":
  *
  * - **this**: the item;
  * - **filtered**: every row the current filters and scope show, in the order shown;
@@ -60,9 +61,10 @@ export function menuCopy(
   stack = false,
 ): { payload: Payload; copied: Copied } {
   const picked = menuRows(action.scope, row, shown, rows)
-  const options = { whole: action.scope === 'related', stack, urls: urlsOf(rows) }
-  const payload = action.kind === 'ids' ? idsOfAll(picked, options) : payloadOfAll(picked, options)
-  const stacks = options.whole || stack ? stacksOf(picked).length : 0
+  /* The one copy (`copy-choice.ts`): flat lines, linked or ids, and a copy of what is related always takes its stack. */
+  const withStack = action.scope === 'related' || stack
+  const payload = formatCopy(picked, { ...DEFAULT_CHOICE, links: action.kind === 'linked', stack: withStack }, { urls: urlsOf(rows) })
+  const stacks = withStack ? stacksOf(picked).length : 0
   return { payload, copied: { count: picked.length, stacks, plain: payload.plain } }
 }
 
@@ -76,7 +78,7 @@ export function opensMenu(event: { key: string; shiftKey: boolean; altKey: boole
 export const LONG_PRESS_MS = 500
 export const LONG_PRESS_SLOP = 10
 
-/** Whether "With stack" means anything for what the menu can copy: the item or something shown is in a stack. */
+/** Whether "Stack tree" means anything for what the menu can copy: the item or something shown is in a stack. */
 export function menuHasStacks(row: Reference, shown: readonly Reference[]): boolean {
   return stacksOf([row, ...shown]).length > 0
 }

@@ -1,0 +1,158 @@
+Feature: One copy, with a checklist of what it takes
+  The footer's ⋯ menu used to offer five copies: Copy, Copy ids, With stack, Copy list (the selection by
+  space) and Copy list (everything shown by space), and the item menu had Copy ready for review. Now there
+  is one checklist of what a copy takes and one Copy button. Every copy the old items made is a set of ticks.
+  The ticks are kept per container, as the View settings are.
+
+  Background:
+    Given the project has "!1" "Fix the login", "!2" "Add the store" and "!3" "Stacked on two"
+    And "!3" is built on "!2"
+    And "!1" is in the space "Auth" and "!2" and "!3" are in the space "Store"
+    And "!2" is ready for review, with "@ana" as its suggested reviewer
+    And Issues & PRs is open in a kehikko whose footer the host draws
+
+  Scenario: The ⋯ menu holds the checklist and one Copy
+    Given I have selected "!1"
+    Then the footer offers the ticks "Only the selected", "Only ready for review", "By space", "Titles and links", "Stack tree" and "Suggested reviewer"
+    And the ticks are under the headings "Include", "Group" and "Each line"
+    And the footer has one copy button, "Copy"
+    And no footer item is called "Copy ids", "Copy list" or "With stack"
+
+  Scenario: Copy, as it was: the selected references with links and titles
+    Given I have selected "!1" and "!2"
+    When I press Copy in the footer
+    Then the clipboard holds
+      """
+      [!1](https://gitlab.com/g/p/-/merge_requests/1) Fix the login
+      [!2](https://gitlab.com/g/p/-/merge_requests/2) Add the store
+      """
+    And the footer says "Copied 2"
+
+  Scenario: Copy ids, as it was: untick "Titles and links"
+    Given I have selected "!1" and "!2"
+    When I untick "Titles and links" in the footer
+    And I press Copy in the footer
+    Then the clipboard holds "!1 !2"
+
+  Scenario: Copy with stack, as it was: tick "Stack tree"
+    Given I have selected "!3"
+    When I tick "Stack tree" in the footer
+    And I press Copy in the footer
+    Then the clipboard holds
+      """
+      Stack of 2:
+      [!2](https://gitlab.com/g/p/-/merge_requests/2) Add the store
+      └─ [!3](https://gitlab.com/g/p/-/merge_requests/3) Stacked on two
+      """
+
+  Scenario: Copy ids with stack, as it was: untick "Titles and links", tick "Stack tree"
+    Given I have selected "!3"
+    When I untick "Titles and links" in the footer
+    And I tick "Stack tree" in the footer
+    And I press Copy in the footer
+    Then the clipboard holds
+      """
+      !3
+
+      Stack, bottom first: !2 → !3
+      """
+
+  Scenario: Copy list, as it was: the selection by space
+    Given I have selected "!1" and "!2"
+    When I tick "By space" in the footer
+    And I press Copy in the footer
+    Then the clipboard holds
+      """
+      ### Auth
+
+      - [!1](https://gitlab.com/g/p/-/merge_requests/1) Fix the login
+
+      ### Store
+
+      - [!2](https://gitlab.com/g/p/-/merge_requests/2) Add the store
+      """
+
+  Scenario: Copy list of everything shown, as it was: untick "Only the selected", tick "By space"
+    Given I have selected "!1"
+    When I untick "Only the selected" in the footer
+    And I tick "By space" in the footer
+    And I press Copy in the footer
+    Then the clipboard holds
+      """
+      ### Auth
+
+      - [!1](https://gitlab.com/g/p/-/merge_requests/1) Fix the login
+
+      ### Store
+
+      - [!2](https://gitlab.com/g/p/-/merge_requests/2) Add the store
+      - [!3](https://gitlab.com/g/p/-/merge_requests/3) Stacked on two
+      """
+
+  Scenario: Copy ready for review, as it was: ready only, by space, with reviewers
+    When I tick "Only ready for review" in the footer
+    And I tick "By space" in the footer
+    And I tick "Suggested reviewer" in the footer
+    And I press Copy in the footer
+    Then the clipboard holds
+      """
+      ### Store
+
+      - [!2](https://gitlab.com/g/p/-/merge_requests/2) Add the store (suggested: @ana)
+      """
+
+  Scenario: With nothing selected there is no "Only the selected", and Copy takes what is shown
+    Then the footer offers the ticks "Only ready for review", "By space", "Titles and links", "Stack tree" and "Suggested reviewer"
+    When I press Copy in the footer
+    Then the clipboard holds
+      """
+      [!1](https://gitlab.com/g/p/-/merge_requests/1) Fix the login
+      [!2](https://gitlab.com/g/p/-/merge_requests/2) Add the store
+      [!3](https://gitlab.com/g/p/-/merge_requests/3) Stacked on two
+      """
+
+  Scenario: The ticks are kept for the container
+    When I tick "By space" in the footer
+    And I untick "Titles and links" in the footer
+    Then the container keeps the ticks
+    When Issues & PRs is opened again in that container
+    Then "By space" is ticked in the footer
+    And "Titles and links" is not ticked in the footer
+
+  Scenario: Where the page draws its own bar, the same checklist is one keyboard menu
+    Given the host does not draw the footer
+    And I have selected "!1" and "!2"
+    When I open the Copy menu with the keyboard
+    Then the menu offers the ticks "Only the selected", "Only ready for review", "By space", "Titles and links", "Stack tree" and "Suggested reviewer"
+    When I tick "By space" in the menu with the keyboard
+    And I choose Copy in the menu with the keyboard
+    Then the clipboard holds
+      """
+      ### Auth
+
+      - [!1](https://gitlab.com/g/p/-/merge_requests/1) Fix the login
+
+      ### Store
+
+      - [!2](https://gitlab.com/g/p/-/merge_requests/2) Add the store
+      """
+
+  Scenario Outline: The checklist and Copy fit a narrow footer, together in its ⋯
+    Given I have selected "!1"
+    When the footer is <width> pixels wide
+    Then every tick and Copy is in the footer's ⋯ menu, the ticks before Copy
+    And the footer has at most 16 items
+
+    Examples:
+      | width |
+      | 280   |
+      | 200   |
+
+  Scenario: At 380 pixels the checklist and Copy are in the row
+    Given I have selected "!1"
+    When the footer is 380 pixels wide
+    Then every tick and Copy is in the footer's row
+
+  Scenario: An agent's list for review is the same copy
+    When an agent asks for the list for review
+    Then the agent's list is what Copy makes with "Only ready for review", "By space", "Titles and links" and "Suggested reviewer" ticked
