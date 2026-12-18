@@ -334,9 +334,16 @@ The two `##` headings are there only when something was reviewed before.
 - **Copy ready for review** — in the item menu: the shown rows that are ready, by
   space, with reviewers. "Copy as a list, by space" of a selection carries the
   reviewers too.
-- **`list_for_review`** — this module's one MCP tool (`server/mcp.ts`), by `ids` or
+- **`list_for_review`** — an MCP tool of this module (`server/mcp.ts`), by `ids` or
   `filter` (`ready-for-review`, `drafts`, `not-drafts`, `open`) and `mine`. It and the
   copy go through the same `forReview` (`src/live/for-review.ts`).
+- **`select_references`** — the other tool (Jalez/kehikko#1107): makes the selection
+  exactly the `refs` named (at most 32; empty clears), replacing what was selected.
+  The refs are checked against the project's reading, and each one not in it is named
+  with why; then every list open on the project asks `selection.set`, as a tick does,
+  having heard the pick on `/api/picks` (`server/picks.ts`). It is the one selection:
+  the person changes, copies, moves and clears it as always. With no list open,
+  nothing is selected and the agent is told.
 
 **What it costs.** Rules 1 and 2 by the summary are free: the reading the list is
 drawn from carries the reviewers and the last activity. Only a change those name

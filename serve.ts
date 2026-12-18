@@ -4,6 +4,7 @@ import { run } from 'kehikot-module-protocol/run'
 import { answer, BUILD, MANIFEST, STUB_HOST, ours } from './doors.ts'
 import { forgetToldEverywhere } from './forget-told.ts'
 import { ID, PREFERRED_PORT } from './manifest.ts'
+import { PICKS_STREAM } from './server/picks.ts'
 
 /**
  * This module over its BUILT page (`bun run build`), on the same doors and the
@@ -24,6 +25,7 @@ await run({
   build: BUILD,
   ours,
   ancestors: [STUB_HOST],
+  stream: PICKS_STREAM,
 })
 /* 3.29.0: the record 3.28.0 kept of what it told agents, removed once the host says where it is. */
 void forgetToldEverywhere()

@@ -51,6 +51,7 @@ import { ownersReader } from '@/wire/owners.ts'
 import { Heading } from '@/view/heading.tsx'
 import { CopyShownButton, SelectAllButton, SelectionMenu, type CopyShown, type SelectAll } from '@/view/selection-menu.tsx'
 import { allShown } from '@/live/select-all.ts'
+import { followPicks } from '@/wire/picks.ts'
 import { batchNote, batchNoun, batchOf, batchRefs, spaceOptions, type BatchNote } from '@/live/batch.ts'
 import { BatchNoteLine, ShownMenu, type Batch } from '@/view/batch-menu.tsx'
 import { ReferenceList } from '@/view/reference-list.tsx'
@@ -618,6 +619,16 @@ export function App() {
     },
     [selection, select],
   )
+
+  /*
+   * An agent's pick (Jalez/kehikko#1107, `live/agent-pick.ts`): `select_references` on this module's
+   * door sends the refs here, and this page asks the host to make them the selection, exactly as a
+   * tick does. It is the one selection: changed and cleared with the same controls as ever.
+   */
+  useEffect(() => {
+    if (where !== 'hosted' || !projectPath) return
+    return followPicks(projectPath, (pick) => select(pick.refs))
+  }, [where, projectPath, select])
 
   /* A new reading — or a different project's — puts nobody on any row. The rows
      themselves are `rows` above, a memo of the same `sight`, so a different

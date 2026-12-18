@@ -6,7 +6,10 @@ import { DETAIL_MOST, Enricher, type DetailAnswer } from '../src/live/enrich.ts'
 import { askEpics, namedBy, type EpicsReading } from '../src/live/epics.ts'
 import { FILTER_SAID, REVIEW_FILTERS, forReview, leftSaid, myChanges, type Pick, type ReviewFilter } from '../src/live/for-review.ts'
 import { LIVE_MOST, type Live, type LiveAsk } from '../src/live/live-check.ts'
+import { LIMITS } from 'kehikot-module-protocol'
+import { sortPick, type AgentPick } from '../src/live/agent-pick.ts'
 import { checkLive } from './live.ts'
+import { publishPick } from './picks.ts'
 import { readOwners } from './owners.ts'
 
 /**
@@ -23,8 +26,10 @@ import { readOwners } from './owners.ts'
  */
 
 export const TOOL = 'list_for_review'
+/** Jalez/kehikko#1107: make the selection the references an agent names. */
+export const SELECT = 'select_references'
 
-export const ABOUT = 'Issues & PRs: a list for review — changes grouped by space, a linked line each with a suggested reviewer.'
+export const ABOUT = 'Issues & PRs: a list for review — changes grouped by space, a linked line each with a suggested reviewer — and select_references, which makes the selection the references named.'
 
 export function tools() {
   return [
@@ -51,6 +56,25 @@ export function tools() {
       },
       annotations: { title: 'List for review', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
+    {
+      name: SELECT,
+      description: [
+        `Make the selection in the Issues & PRs list open on this project exactly these references, replacing what was selected: at most ${LIMITS.REFS}, written as the list writes them (\`!4916\`, \`gh#41\`, \`#41\`), for example the ones list_for_review gave. An empty list clears the selection.`,
+        'It is the same selection a person makes: they see the rows ticked, and copy, move, change or clear them as usual.',
+        'A reference not in the project’s issues and changes is not selected, and the answer says which and why. More than the limit, or a project with no Issues & PRs page open, selects nothing and says so.',
+        'Cost: the host’s stored reading, and a read by ref of the ones it does not hold. No tracker call otherwise.',
+      ].join(' '),
+      inputSchema: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', description: 'The absolute directory of the project — the folder the kehikko is standing in.' },
+          refs: { type: 'array', items: { type: 'string' }, maxItems: LIMITS.REFS, description: 'The references to select, in order. Empty clears the selection.' },
+        },
+        required: ['project', 'refs'],
+        additionalProperties: false,
+      },
+      annotations: { title: 'Select references', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
   ]
 }
 
@@ -60,6 +84,8 @@ export interface DoorDeps {
   project(args: Record<string, unknown>): Promise<{ ok: true; path: string } | { ok: false; why: string }>
   owners: typeof readOwners
   live(project: string, asks: readonly LiveAsk[]): Promise<ReadonlyMap<string, Live>>
+  /** Send a pick to the pages open on the project; how many heard it. */
+  publish(project: string, pick: AgentPick): number
 }
 
 export const DEPS: DoorDeps = {
@@ -73,6 +99,7 @@ export const DEPS: DoorDeps = {
   },
   owners: readOwners,
   live: checkLive,
+  publish: publishPick,
 }
 
 /** One enricher per project for the life of this process: what it worked out is kept by ref and head. */
@@ -159,6 +186,55 @@ export async function listForReview(args: Record<string, unknown>, deps: DoorDep
   return said.join('\n')
 }
 
+let picks = 0
+
+/**
+ * `select_references` (Jalez/kehikko#1107): check the named refs against the project's reading,
+ * then send the ones it holds to every page of this module open on the project, which makes them
+ * the selection. The selection is the kehikko's, asked for by the page exactly as a person's tick
+ * is; nothing is kept here.
+ */
+export async function selectReferences(args: Record<string, unknown>, deps: DoorDeps = DEPS): Promise<string> {
+  const at = await deps.project(args)
+  if (!at.ok) throw new Error(at.why)
+  const project = at.path
+  if (!Array.isArray(args.refs)) throw new Error('Name the references to select as refs, a list; an empty list clears the selection.')
+  const named = args.refs.filter((one): one is string => typeof one === 'string')
+
+  const held = new Set<string>()
+  const missing = new Map<string, string>()
+  const unique = [...new Set(named.map((ref) => ref.trim()).filter(Boolean))]
+  if (unique.length && unique.length <= LIMITS.REFS) {
+    type Reading = { rows?: unknown; missing?: { ref?: unknown; reason?: unknown }[] }
+    const take = (reading: Reading) => {
+      for (const row of collect(reading.rows)) held.add(row.ref)
+      for (const one of reading.missing ?? []) if (typeof one.ref === 'string' && typeof one.reason === 'string') missing.set(one.ref, one.reason)
+    }
+    const read = await deps.ask('tracker.get', { project: true }, project)
+    if (!read.ok) throw new Error(read.why)
+    take(read.data as Reading)
+    const absent = unique.filter((ref) => !held.has(ref))
+    if (absent.length) {
+      const more = await deps.ask('tracker.get', { refs: absent }, project)
+      if (more.ok) take(more.data as Reading)
+    }
+  }
+  const sorted = sortPick(named, held, missing)
+  if ('refused' in sorted) throw new Error(sorted.refused)
+  const couldNot = sorted.unselected.map((one) => `${one.ref}: ${one.why}`).join('; ')
+  if (unique.length && !sorted.refs.length) throw new Error(`Nothing was selected, and the selection was left as it was. ${couldNot}.`)
+
+  picks += 1
+  const reached = deps.publish(project, { id: `pick-${Date.now()}-${picks}`, refs: sorted.refs })
+  if (!reached) throw new Error('No Issues & PRs list is open on this project, so nothing was selected. The person opens one on a kehikko; then ask again.')
+  const said: string[] = []
+  const where = reached === 1 ? 'the Issues & PRs list open on this project' : `each of the ${reached} Issues & PRs lists open on this project`
+  said.push(sorted.refs.length ? `Asked ${where} to select ${sorted.refs.join(', ')}, replacing what was selected.` : `Asked ${where} to clear the selection.`)
+  if (sorted.unselected.length) said.push(`Not selected: ${couldNot}.`)
+  said.push('read_canvas shows the selection as the kehikko holds it.')
+  return said.join('\n')
+}
+
 interface Rpc {
   id?: number | string
   method?: string
@@ -177,9 +253,10 @@ export async function mcp(rpc: Rpc, deps: DoorDeps = DEPS): Promise<Reply> {
   if (rpc.method === 'tools/list') return reply({ tools: tools() })
   if (rpc.method === 'tools/call') {
     const name = String(rpc.params?.name ?? '')
-    if (name !== TOOL) return reply({ content: [{ type: 'text', text: `There is no tool called ${name.slice(0, 40)} here; there is ${TOOL}.` }], isError: true })
+    if (name !== TOOL && name !== SELECT) return reply({ content: [{ type: 'text', text: `There is no tool called ${name.slice(0, 40)} here; there are ${TOOL} and ${SELECT}.` }], isError: true })
     try {
-      return reply({ content: [{ type: 'text', text: await listForReview(rpc.params?.arguments ?? {}, deps) }] })
+      const args = rpc.params?.arguments ?? {}
+      return reply({ content: [{ type: 'text', text: name === SELECT ? await selectReferences(args, deps) : await listForReview(args, deps) }] })
     } catch (error) {
       /* A refusal is an answer the agent reads, not a transport failure it retries. */
       return reply({ content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }], isError: true })
