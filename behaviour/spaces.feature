@@ -48,5 +48,5 @@ Feature: Issues and changes by space
     And the headings are "Store", "Store › Checkout › Payments", "Cache", "Not in any space" in that order
 
   Scenario: The copy by space has the same headings as the list
-    When I copy everything shown as a list
+    When I tick "By space" in the Copy menu and copy
     Then the copy has the headings "Store", "Store › Checkout › Payments", "Cache", "Not in any space" in that order

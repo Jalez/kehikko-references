@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect } from 'bun:test'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { MESSAGE, PROTOCOL } from 'kehikot-module-protocol'
 import { mailbox, resetServerStanding } from 'kehikot-module-protocol/client'
 
@@ -159,10 +159,17 @@ const steps: Step<World>[] = [
     w.said = []
     await open(w)
   }],
-  [/^I copy everything shown as a list$/, async () => {
-    act(() => (document.querySelector('[data-copy-shown]') as HTMLButtonElement).click())
+  [/^I tick "By space" in the Copy menu and copy$/, async () => {
+    const trigger = document.querySelector('[data-copy-menu] button') as HTMLElement
+    trigger.focus()
+    act(() => void fireEvent.keyDown(trigger, { key: 'Enter' }))
     await settle()
+    const tick = document.querySelector('[data-tick="bySpace"]') as HTMLElement
+    act(() => void fireEvent.keyDown(tick, { key: ' ' }))
     await settle()
+    const copy = document.querySelector('[role="menuitem"][data-item="copy"]') as HTMLElement
+    act(() => void fireEvent.keyDown(copy, { key: 'Enter' }))
+    for (let i = 0; i < 4; i += 1) await settle()
   }],
   [/^the row "([^"]+)" says its space is "([^"]+)"$/, (_, ref, text) => {
     expect(document.querySelector(`li[data-ref="${ref}"] [data-cell="space"]`)?.textContent).toBe(text)

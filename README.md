@@ -191,20 +191,40 @@ copies) puts its reference, linked, and its title on the clipboard
 (`live/copy.ts`): `text/html` with the reference as a link, and `text/plain` as
 Markdown, `[!4013](url) title`.
 
-A copy takes the stacks along only when asked. "With stack" is a checkbox beside
-the copy acts, drawn only while a selected (or, in the item menu, a listed) row is
-in a stack: in the selection menu after Copy ids, in the footer as a toggle
-after Copy and Copy ids, and in the item menu below its copies. It is off by
-default, kept per space with the order (`live/keep.ts`, `k`), and read by the
-row's copy button too. Off, a copy is the lines (or the ids) and nothing else.
-On, after the copied lines, each stack the copied changes are in, once, bottom
-first, the ones not copied marked `(not selected)`. A line of changes is one
-line (`!21 → !22 → !23`); a forked stack is the tree, in a ```` ```text ````
-block in the Markdown and `<pre>` in the html, so the fork survives the paste.
-"Copy ids" with the stack adds it as refs only. "Copy related" is the exception:
-it is the stack by definition, so it always copies it whole. Afterwards the bar
-and the footer say what was copied (`Copied 2`, or `Copied 2 + stack` with the
-stack) and the footer's tooltip is the text itself.
+**One copy, with a checklist of what it takes.** Every copy of several references is
+made by one function, `buildCopy` in `live/copy-choice.ts`, from the rows and six ticks:
+
+| Tick | Heading | On | Off |
+|---|---|---|---|
+| Only the selected | Include | the selected rows | every row the list shows |
+| Only ready for review | Include | the open changes ready as they stand now (checked live, below); what could not be told is left out and said | all of them |
+| By space | Group | a `### a › b` heading per space and a bullet per line (`groupBySpace`) | one line after another |
+| Titles and links | Each line | `[!3907](url) Wire the store` | the ids alone (`!4019 !4039 #3911`) |
+| Stack tree | Each line | each stack a copied row is in, drawn whole as a tree where its rows are | nothing more |
+| Suggested reviewer | Each line | `(suggested: @ana)`, or `(reviewed before by @bo)`, then "To review" / "To review again" | nothing more |
+
+"Only the selected" is offered only while something, and not everything shown, is
+selected; otherwise the copy is of what is shown. With a footer the host draws, the
+ticks are footer toggles under their headings and Copy is one run that hands the
+host its text (protocol 2.40.0), all `optional`, so under 300 pixels they are
+together in the footer's "⋯", the checklist over Copy. Where the page draws its own
+bar, the same checklist is a "Copy" menu (`view/copy-menu.tsx`, a Radix menu: Space
+ticks, Enter copies). The ticks are kept per container with the order
+(`live/keep.ts`, `c`; the old "With stack" `k` reads as the stack ticked) and read
+by the row's own copy button for its stack. ⌘C copies the selection with the
+checklist's lines. Afterwards the bar and the footer say what was copied
+(`Copied 2`, `Copied 2 + stack`, `Copied 1 · 1 blocked`).
+
+What each copy that used to be its own item is now:
+
+| Old item | Ticks |
+|---|---|
+| Copy (with links and titles) | Only the selected, Titles and links |
+| Copy ids | Only the selected; Titles and links off |
+| With stack | the above, and Stack tree |
+| Copy as a list, by space / Copy list | Only the selected, By space, Titles and links |
+| Copy all shown as a list / Copy list (nothing selected) | Only the selected off (or nothing selected), By space, Titles and links |
+| Copy ready for review | Only the selected off, Only ready for review, By space, Titles and links, Suggested reviewer |
 
 Clicking a row selects it, and a module that shows pages shows it. There is no
 per-row menu. With one or more rows selected the bar shows a menu labelled
@@ -212,15 +232,11 @@ per-row menu. With one or more rows selected the bar shows a menu labelled
 browser" opens each selected reference in the person's own browser
 (`openOutside` in `live/links.ts`; a new-window request the desktop shell hands
 to the operating system's opener, never handed to the canvas), asking first
-past five ("Open 8 pages in your browser?"); "Copy with links and titles" (one
-line per selected row, in the order the list shows them, in the same two
-formats); "Copy ids" (space-separated, `!4019 !4039 #3911`); and "Clear
-selection" (`selection.set` with no refs). Cmd+C (Ctrl+C) does the linked copy
-while rows are selected, unless text is selected or focus is in a field
-(`takesCopyKey`). The copy is written in this page, never from a header item: a
-clipboard write needs the press in this frame.
+past five ("Open 8 pages in your browser?"), and "Clear selection"
+(`selection.set` with no refs). Cmd+C (Ctrl+C) copies while rows are selected,
+unless text is selected or focus is in a field (`takesCopyKey`).
 
-**Select all shown, and copy them as a list by space** (Jalez/kehikko#792).
+**Select all shown** (Jalez/kehikko#792).
 With nothing selected the bar has a "Select all" button (its icon alone under
 24rem, named "Select all 12 shown" at every width); with something selected the
 menu has "Select all 12 shown" while any row the list shows is not selected; a
@@ -228,30 +244,15 @@ host-drawn footer has a "Select all" run. One press selects every row the list
 draws after every filter (`allShown` in `live/select-all.ts`), added to what is
 already selected so a pick in another container stays. A selection holds at most
 `LIMITS.REFS` (32); a press that would go past it is flat, saying so, rather
-than selecting part of the list.
+than selecting part of the list. A copy of what is shown is not held to it.
 
-"Copy as a list, by space" (the footer's "Copy list") puts the selected rows on
-the clipboard under a heading per space (`live/list-copy.ts`): Markdown in
-`text/plain` — `### The store`, a blank line, then `- [!3907](url) Wire the
-store` — and the same as `<h3>`/`<ul>` in `text/html`; a clipboard that takes
-only text gets the Markdown. A space is an epic of the project, from the same
-reading as "In epics" below, and a row is in it by the same rule; a row in two
-is under both, one in none is under "Not in any space", last. The reference is
-written as its forge writes it: `!3907` and `#187` on GitLab, `#41` (not
-`gh#41`) on GitHub. The menu item waits while the spaces are read; with no host
-the list has no headings. Titles and space names stay text, escaped in the html:
-the links are the only thing the copy formats.
-
-**Copy all shown, however many.** A selection holds 32, and "all my changes
-waiting for review" can be more. So "Copy list" in the bar (with nothing
-selected; its icon alone under 24rem, named "Copy all 40 shown as a list"), "Copy
-all 40 shown as a list" in the selection menu while the list shows more than is
-selected, and the footer's "Copy list" copy every row the filtered list draws,
-by space, without selecting anything. The page's own button reads the spaces
-on its press and hands the clipboard the list as a promise in that press
-(`copyPayloadLater`), so nothing is read before; the footer hands the host its
-text before the press, so with the footer the host draws the spaces are read
-once per reading while nothing is selected.
+By space: a space is one of the project's tree, from the same reading as "In
+epics" below, and a row is in it by the same rule; a row in two is under both,
+one in none is under "Not in any space", last. The reference is written as its
+forge writes it: `!3907` and `#187` on GitLab, `#41` (not `gh#41`) on GitHub. The
+footer's Copy waits while the spaces are read; with no host the list has no
+headings. Titles and space names stay text, escaped in the html: the links are
+the only thing a copy formats.
 
 **Move to a space, and Don't track, on many at once** (protocol 2.172.0,
 `live/batch.ts`, `view/batch-menu.tsx`). The selection menu has "Move 12 selected
@@ -331,12 +332,11 @@ The two `##` headings are there only when something was reviewed before.
 - **My changes** — in Show only: the changes you opened.
 - **Draft filter** — Show only › Drafts / Not drafts; neither or both on is both.
   The same `isDraft` ready-for-review reads.
-- **Copy ready for review** — in the item menu: the shown rows that are ready, by
-  space, with reviewers. "Copy as a list, by space" of a selection carries the
-  reviewers too.
+- **Copy ready for review** — the copy's checklist with Only ready for review, By
+  space and Suggested reviewer ticked.
 - **`list_for_review`** — an MCP tool of this module (`server/mcp.ts`), by `ids` or
-  `filter` (`ready-for-review`, `drafts`, `not-drafts`, `open`) and `mine`. It and the
-  copy go through the same `forReview` (`src/live/for-review.ts`).
+  `filter` (`ready-for-review`, `drafts`, `not-drafts`, `open`) and `mine`. Its list is
+  the page's copy with those ticks: `forReview` (`src/live/for-review.ts`) calls `buildCopy`.
 - **`select_references`** — the other tool (Jalez/kehikko#1107): makes the selection
   exactly the `refs` named (at most 32; empty clears), replacing what was selected.
   The refs are checked against the project's reading, and each one not in it is named
@@ -379,8 +379,8 @@ Right-click a row or a card, press Shift+F10 or the context-menu key on it, or
 hold it on a touch screen, for the item menu (`view/item-menu.tsx`): Copy this
 (with link) or its id; Copy all filtered (with links) or their ids, everything
 the list shows; Copy related (with links) or their ids, the item's whole stack
-and what it is tied to. The copies are the formats above, with the stack only under
-"With stack"; a related copy always carries whole stacks, so nothing in them
+and what it is tied to. The copies are `formatCopy`'s lines, with the stack only under
+"Stack tree"; a related copy always carries whole stacks, so nothing in them
 is "(not selected)". The footer says
 what was copied, "Copied 12". The menu closes on Escape, Tab, a press outside
 it, or when focus leaves for another module's frame.
@@ -398,14 +398,21 @@ above, where the person's click is in this page, and declares nothing. The items
   bar's, the project folder and every fact. The one text a narrow row keeps.
 - `scope`, `age`, `unread` (texts, `optional`): `this epic`, `read 6 d ago`,
   `3 unread` (the reasons in the tooltip), each only when the bar would say it.
+- At the row's end, while anything is shown: the copy's checklist, a toggle per
+  tick (`copy-selected`, `copy-ready`, `copy-bySpace`, `copy-links`,
+  `copy-stack`, `copy-reviewer`) under its heading, then `copy`, one run carrying
+  `copy: { plain, html }` (the html dropped and then the run flat when over the
+  protocol's caps; flat while the text is worked out, or with why there is
+  nothing to copy). All `optional`, so under 300 pixels they are together in "⋯".
 - While rows are selected, at the row's end: `selected` (`3 selected`, or
   `Copied 3` a moment after a copy), `open` (run, `external` icon, carrying
   `open: <address>` when exactly one selected row has an https address, else
-  flat with a sentence), `copy` and `copy-ids` (runs carrying `copy: { plain,
-  html }`, the html dropped and then the run flat when over the protocol's caps), `epics` (a `go` jump to each epic the selection
+  flat with a sentence), `epics` (a `go` jump to each epic the selection
   is in, read when something becomes selected rather than when a menu opens),
   and `clear` (run, `x` icon). All but the count of the selection and Clear are
   `optional`, so a narrow row keeps them in its "⋯".
+- Never more than the protocol's 16 items: past it, the texts that only say
+  something give way first, then the rarer acts (`fitted` in `live/footer.ts`).
 
 A press on the footer arrives relayed, with no press in this frame, so this page
 could never reach the clipboard or open a window from it. The HOST does the copy

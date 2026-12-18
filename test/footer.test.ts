@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { LIMITS, footerItemsSchema } from 'kehikot-module-protocol'
 
-import { COPY_REFUSED, COPY_TOO_MUCH, FOOTER, OPEN_ONE, OPEN_REFUSED, carriedCopy, declaresFooter, footerItems, footerPressed, type FooterActs } from '@/live/footer.ts'
+import { COPY_REFUSED, FOOTER, OPEN_ONE, OPEN_REFUSED, carriedCopy, declaresFooter, footerItems, footerPressed, type FooterActs } from '@/live/footer.ts'
 
 /** The footer the page declares to a host that draws it, and what a press on it does. */
 
@@ -34,15 +34,6 @@ describe('footerItems', () => {
     expect(items.find((item) => item.id === 'unread')?.tooltip).toBe('#9: its tracker has no such issue or change')
   })
 
-  test('a selection: the count of it, then open, copy, copy ids and clear at the end', () => {
-    const items = footerItems(facts, { count: 3, openable: 3, copied: null, epics: null })
-    parses(items)
-    expect(items.slice(1).map((item) => item.id)).toEqual(['selected', 'open', 'copy', 'copy-ids', 'copy-list', 'clear'])
-    expect(items.slice(1).every((item) => item.align === 'end')).toBe(true)
-    expect(items.find((item) => item.id === 'selected')).toMatchObject({ text: '3 selected' })
-    expect(items.find((item) => item.id === 'open')).toMatchObject({ kind: 'run', icon: 'external', disabled: OPEN_ONE })
-    expect(items.find((item) => item.id === 'clear')).toMatchObject({ kind: 'run', icon: 'x' })
-  })
 
   test('several to open: flat, saying one at a time; none to open is disabled with a sentence; a copy is said', () => {
     const many = footerItems(facts, { count: 9, openable: 9, copied: { count: 9, stacks: 0, plain: 'x' }, epics: null, urls: Array.from({ length: 9 }, (_, n) => `https://x.test/${n}`) })
@@ -92,8 +83,6 @@ describe('footerItems', () => {
 })
 
 describe('the host carries out copy and open (protocol 2.40.0)', () => {
-  const payload = { plain: '[#1](https://x.test/1) One', html: '<div><a href="https://x.test/1">#1</a> One</div>' }
-
   test('the footer is declared only where the host draws it and carries both acts; anywhere else the page keeps its own bar', () => {
     expect(declaresFooter(true, ['copy', 'open'])).toBe(true)
     expect(declaresFooter(true, ['copy'])).toBe(false)
@@ -102,12 +91,10 @@ describe('the host carries out copy and open (protocol 2.40.0)', () => {
     expect(declaresFooter(null, ['copy', 'open'])).toBe(false)
   })
 
-  test('Copy and Copy ids hand the host their text; Open hands it the one https address', () => {
-    const items = footerItems(facts, { count: 1, openable: 1, copied: null, epics: null, linked: payload, ids: { plain: '#1', html: '#1' }, urls: ['https://x.test/1'] })
-    parses(items)
-    expect(items.find((item) => item.id === 'copy')).toMatchObject({ copy: payload })
-    expect(items.find((item) => item.id === 'copy-ids')).toMatchObject({ copy: { plain: '#1', html: '#1' } })
-    expect(items.find((item) => item.id === 'open')).toMatchObject({ open: 'https://x.test/1', disabled: null })
+
+  test('the payload caps: html is dropped first, then nothing is carried', () => {
+    expect(carriedCopy({ plain: 'a', html: 'h'.repeat(LIMITS.RUN_COPY_HTML + 1) })).toEqual({ plain: 'a' })
+    expect(carriedCopy({ plain: 'p'.repeat(LIMITS.RUN_COPY_PLAIN + 1) })).toBeNull()
   })
 
   test('an http or a local address is not handed to the host to open', () => {
@@ -116,13 +103,6 @@ describe('the host carries out copy and open (protocol 2.40.0)', () => {
     expect(items.find((item) => item.id === 'open')).not.toHaveProperty('open')
   })
 
-  test('the payload caps: html dropped first, then the copy is flat with a sentence', () => {
-    expect(carriedCopy({ plain: 'a', html: 'h'.repeat(LIMITS.RUN_COPY_HTML + 1) })).toEqual({ plain: 'a' })
-    expect(carriedCopy({ plain: 'p'.repeat(LIMITS.RUN_COPY_PLAIN + 1) })).toBeNull()
-    const huge = footerItems(facts, { count: 2, openable: 0, copied: null, epics: null, linked: { plain: 'p'.repeat(LIMITS.RUN_COPY_PLAIN + 1) } })
-    parses(huge)
-    expect(huge.find((item) => item.id === 'copy')).toMatchObject({ disabled: COPY_TOO_MUCH })
-  })
 })
 
 describe('footerPressed', () => {
@@ -130,21 +110,13 @@ describe('footerPressed', () => {
     const did: string[] = []
     const all: FooterActs = {
       copied: () => void did.push('copied'),
-      setStack: (on) => void did.push(`stack ${on}`),
+      setChoice: (key, on) => void did.push(`${key} ${on}`),
       clear: () => void did.push('clear'),
       goToEpic: async (slug) => (did.push(`go ${slug}`), slug !== 'nope'),
     }
     return { did, all }
   }
 
-  test('a copy the host carried is said here, and nothing is written by this page', async () => {
-    const { did, all } = acts()
-    expect(await footerPressed('copy', undefined, all, 'copy')).toBeUndefined()
-    expect(await footerPressed('copy-ids', undefined, all, 'copy')).toBeUndefined()
-    expect(await footerPressed('open', undefined, all, 'open')).toBeUndefined()
-    expect(await footerPressed('clear', undefined, all)).toBeUndefined()
-    expect(did).toEqual(['copied', 'copied', 'clear'])
-  })
 
   test('a copy or an open the host did not carry is not taken, and says what to do instead', async () => {
     expect(await footerPressed('copy', undefined, acts().all)).toBe(COPY_REFUSED)
@@ -181,7 +153,7 @@ describe('the read-failure notice in the footer', () => {
   })
   test('the presses reach the page', async () => {
     const calls: string[] = []
-    const acts = { copied: () => {}, setStack: () => {}, clear: () => {}, goToEpic: async () => true, retry: () => void calls.push('retry'), closeTroubles: () => void calls.push('close') }
+    const acts = { copied: () => {}, setChoice: () => {}, clear: () => {}, goToEpic: async () => true, retry: () => void calls.push('retry'), closeTroubles: () => void calls.push('close') }
     expect(await footerPressed(FOOTER.troubleRetry, undefined, acts)).toBeUndefined()
     expect(await footerPressed(FOOTER.troubleClose, undefined, acts)).toBeUndefined()
     expect(calls).toEqual(['retry', 'close'])

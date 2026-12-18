@@ -45,7 +45,7 @@ describe('the footer', () => {
     const reading = footerItems({ project: '/p', showing: 40, total: 90 }, null, { batch: { noun: 'all 40 shown', spaces: null } })
     expect(reading.some((one) => one.id === FOOTER.moveTo)).toBe(false)
     const did: string[] = []
-    const acts = { copied: () => {}, clear: () => {}, setStack: () => {}, goToEpic: async () => true, moveTo: (id: string) => void did.push(`move ${id}`), untrack: () => void did.push('untrack') }
+    const acts = { copied: () => {}, clear: () => {}, setChoice: () => {}, goToEpic: async () => true, moveTo: (id: string) => void did.push(`move ${id}`), untrack: () => void did.push('untrack') }
     await footerPressed(FOOTER.moveTo, 'auth', acts)
     await footerPressed(FOOTER.untrack, undefined, acts)
     expect(await footerPressed(FOOTER.moveTo, 3, acts)).toBe('Pick a space to move them to.')

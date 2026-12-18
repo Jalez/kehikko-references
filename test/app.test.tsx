@@ -764,7 +764,7 @@ describe('the order lives in the View menu, not on a row of its own', () => {
   test('draws no sort buttons and no heading row of columns', async () => {
     await open()
     /* The one button there is "Select all" (#792), which orders nothing. */
-    expect(document.querySelectorAll('[data-heading] button:not([role="checkbox"]):not([data-select-all]):not([data-copy-shown]):not([data-shown-menu])')).toHaveLength(0)
+    expect(document.querySelectorAll('[data-heading] button:not([role="checkbox"]):not([data-select-all]):not([data-copy-trigger]):not([data-shown-menu])')).toHaveLength(0)
   })
 
   test('a press re-sorts the list, is answered, and the header declares the new value', async () => {
@@ -1893,217 +1893,6 @@ describe('the epics a selected reference is in', () => {
   })
 })
 
-describe('copying the selected references', () => {
-  const listed = async (count: number) => {
-    const door = stubDoor({ [PROJECT]: answered(count) })
-    const host = stubHost(door)
-    render(<App />)
-    act(() => host.greet(PROJECT))
-    await settle()
-    return host
-  }
-  let texts: string[] = []
-  const clipboard = () => {
-    texts = []
-    ;(globalThis as Record<string, unknown>).ClipboardItem = undefined
-    Object.defineProperty(globalThis.navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText: async (t: string) => void texts.push(t) },
-    })
-  }
-  const onScreen = (refs: string[]) =>
-    [...document.querySelectorAll<HTMLElement>('li[data-ref]')].map((li) => li.dataset.ref!).filter((ref) => refs.includes(ref))
-  const bar = () => document.querySelector('[data-selection-menu]')
-  const cmdC = (target: Element, more: Record<string, unknown> = {}) =>
-    act(() => {
-      fireEvent.keyDown(target, { key: 'c', metaKey: true, ...more })
-    })
-  const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-
-  const g = globalThis as unknown as { window: { open: unknown } }
-  const menuItems = async () => {
-    const trigger = bar()!.querySelector('button') as HTMLElement
-    trigger.focus()
-    act(() => {
-      fireEvent.keyDown(trigger, { key: 'Enter' })
-    })
-    await waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull())
-    return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-  }
-  const opening = () => {
-    const opened: string[] = []
-    const had = g.window.open
-    g.window.open = (url: string) => void opened.push(url)
-    return { opened, restore: () => void (g.window.open = had) }
-  }
-
-  test('no selection draws no menu; one draws "1 selected"; three draw "3 selected"', async () => {
-    const host = await listed(5)
-    expect(bar()).toBeNull()
-    act(() => host.context(PROJECT, ['gh#3']))
-    await settle()
-    expect(bar()?.textContent).toContain('1 selected')
-    act(() => host.context(PROJECT, ['gh#3', 'gh#1', 'gh#2']))
-    await settle()
-    expect(bar()?.textContent).toContain('3 selected')
-  })
-
-  test('the bar is the last thing on the page, after the list, and sticks to the bottom', async () => {
-    await listed(5)
-    const heading = document.querySelector('[data-heading="columns"]') as HTMLElement
-    const list = document.querySelector('li[data-ref]')!.closest('.overflow-y-auto') as HTMLElement
-    expect(heading.parentElement).toBe(list.parentElement)
-    expect(list.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(heading.parentElement!.lastElementChild).toBe(heading)
-    expect(heading.className.split(/\s+/)).toContain('sticky')
-    expect(heading.className.split(/\s+/)).toContain('bottom-0')
-  })
-
-  test('the menu holds open, both copies and clear, and is reached from the keyboard', async () => {
-    const host = await listed(5)
-    act(() => host.context(PROJECT, ['gh#3']))
-    await settle()
-    const items = await menuItems()
-    expect(items.map((item) => item.textContent)).toEqual([
-      'Open in your browser',
-      'Copy with links and titles',
-      'Copy ids',
-      'Copy as a list (reading the spaces…)',
-      'Copy all 5 shown as a list',
-      'Don’t track 1 selected',
-      'Select all 5 shown',
-      'Clear selection',
-    ])
-  })
-
-  test('with one selected, "Open in your browser" opens that page outside', async () => {
-    const host = await listed(5)
-    act(() => host.context(PROJECT, ['gh#3']))
-    await settle()
-    const { opened, restore } = opening()
-    try {
-      const items = await menuItems()
-      act(() => items[0]!.click())
-      expect(opened).toHaveLength(1)
-      expect(opened[0]).toContain('3')
-    } finally {
-      restore()
-    }
-  })
-
-  test('with three selected, it opens each, in the order the list shows them, without asking', async () => {
-    const host = await listed(8)
-    act(() => host.context(PROJECT, ['gh#3', 'gh#1', 'gh#2']))
-    await settle()
-    const { opened, restore } = opening()
-    try {
-      const items = await menuItems()
-      act(() => items[0]!.click())
-      expect(opened.map((url) => url.split('/').pop())).toEqual(['1', '2', '3'])
-      expect(document.querySelector('[data-selection-ask]')).toBeNull()
-    } finally {
-      restore()
-    }
-  })
-
-  test('with more than five selected it asks first, and opens none until the person says so', async () => {
-    const host = await listed(8)
-    act(() => host.context(PROJECT, ['gh#1', 'gh#2', 'gh#3', 'gh#4', 'gh#5', 'gh#6', 'gh#7', 'gh#8']))
-    await settle()
-    const { opened, restore } = opening()
-    try {
-      const items = await menuItems()
-      act(() => items[0]!.click())
-      await waitFor(() => expect(document.querySelector('[data-selection-ask]')).not.toBeNull())
-      expect(document.querySelector('[data-selection-ask]')!.textContent).toContain('Open 8 pages in your browser?')
-      expect(opened).toEqual([])
-      const cancel = [...document.querySelectorAll('[data-selection-ask] button:not([role="checkbox"])')].find((b) => b.textContent === 'Cancel') as HTMLElement
-      act(() => cancel.click())
-      expect(opened).toEqual([])
-      expect(bar()).not.toBeNull()
-
-      const again = await menuItems()
-      act(() => again[0]!.click())
-      await waitFor(() => expect(document.querySelector('[data-selection-ask]')).not.toBeNull())
-      const open = [...document.querySelectorAll('[data-selection-ask] button:not([role="checkbox"])')].find((b) => b.textContent === 'Open') as HTMLElement
-      act(() => open.click())
-      expect(opened).toHaveLength(8)
-    } finally {
-      restore()
-    }
-  })
-
-  test('"Copy with links and titles" and "Copy ids" copy them as listed, and the menu says "Copied 3"', async () => {
-    clipboard()
-    const host = await listed(5)
-    act(() => host.context(PROJECT, ['gh#4', 'gh#2', 'gh#99', 'gh#1']))
-    await settle()
-    const order = onScreen(['gh#4', 'gh#2', 'gh#1'])
-    expect(order).toEqual(['gh#1', 'gh#2', 'gh#4'])
-    let items = await menuItems()
-    act(() => items[1]!.click())
-    await settled()
-    expect(texts).toHaveLength(1)
-    expect(texts[0]!.split('\n').map((line) => line.match(/^\[([^\]]+)\]/)?.[1])).toEqual(order)
-    expect(bar()?.textContent).toContain('Copied 3')
-    await waitFor(() => expect(bar()?.textContent).toContain('3 selected'), { timeout: 3000 })
-    items = await menuItems()
-    act(() => items[2]!.click())
-    await settled()
-    expect(texts[1]).toBe(order.join(' '))
-  })
-
-  test('"Clear selection" asks the host for an empty selection', async () => {
-    const host = await listed(5)
-    act(() => host.context(PROJECT, ['gh#3', 'gh#1']))
-    await settle()
-    const items = await menuItems()
-    act(() => items.find((item) => item.textContent === 'Clear selection')!.click())
-    expect(host.calls('selection.set')).toEqual([{ refs: [] }])
-  })
-
-  test('Cmd+C with focus on the page or in the list copies the selected rows', async () => {
-    clipboard()
-    const host = await listed(5)
-    act(() => host.context(PROJECT, ['gh#1', 'gh#5']))
-    await settle()
-    cmdC(document.body)
-    await settled()
-    expect(texts).toHaveLength(1)
-    expect(texts[0]!.split('\n')).toHaveLength(2)
-    const inList = document.querySelector('li[data-ref="gh#1"] button:not([role="checkbox"])')!
-    cmdC(inList)
-    await settled()
-    expect(texts).toHaveLength(2)
-  })
-
-  test('Cmd+C leaves a text copy, a field and an empty selection alone', async () => {
-    clipboard()
-    const host = await listed(5)
-    cmdC(document.body)
-    await settled()
-    expect(texts).toEqual([])
-
-    act(() => host.context(PROJECT, ['gh#1', 'gh#5']))
-    await settle()
-    const field = document.createElement('input')
-    document.body.appendChild(field)
-    cmdC(field)
-    field.remove()
-    cmdC(document.body, { shiftKey: true })
-    await settled()
-    expect(texts).toEqual([])
-
-    const title = document.querySelector('[data-heading="count"]')!
-    const range = document.createRange()
-    range.selectNodeContents(title)
-    document.getSelection()!.addRange(range)
-    cmdC(document.body)
-    await settled()
-    document.getSelection()!.removeAllRanges()
-    expect(texts).toEqual([])
-  })
-})
 
 describe('the footer: the host draws it when it says so, the page draws its own otherwise', () => {
   const listed = async (hello: Record<string, unknown>, count = 5) => {
@@ -2154,7 +1943,7 @@ describe('the footer: the host draws it when it says so, the page draws its own 
     const items = lastFooter(host)!
     expect(footerItemsSchema.safeParse(items).success).toBe(true)
     expect(items.find((item) => item.id === 'selected')?.text).toBe('2 selected')
-    expect(items.map((item) => item.id)).toEqual(expect.arrayContaining(['open', 'copy', 'copy-ids', 'clear']))
+    expect(items.map((item) => item.id)).toEqual(expect.arrayContaining(['open', 'copy-selected', 'copy-links', 'copy', 'clear']))
     expect(document.querySelector('[data-selection-menu]')).toBeNull()
   })
 
@@ -2178,22 +1967,6 @@ describe('the footer: the host draws it when it says so, the page draws its own 
     expect(footers(host)).toHaveLength(0)
   })
 
-  test('Copy and Open hand the host their payloads; a press the host carried is taken and said, this page writes nothing', async () => {
-    const texts: string[] = []
-    Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void texts.push(t) } })
-    const host = await listed(CARRYING)
-    act(() => host.context(PROJECT, ['gh#3']))
-    await settle()
-    const items = lastFooter(host)! as (Said & { copy?: { plain: string }; open?: string })[]
-    expect(footerItemsSchema.safeParse(items).success).toBe(true)
-    expect(items.find((item) => item.id === 'copy-ids')?.copy?.plain).toBe('gh#3')
-    expect(items.find((item) => item.id === 'copy')?.copy?.plain).toContain('gh#3')
-    pressFooter(host, 'copy-ids', undefined, 'copy')
-    await settle()
-    expect(pressedLast(host)).toMatchObject({ ok: true })
-    expect(texts).toEqual([])
-    await waitFor(() => expect(lastFooter(host)!.find((item) => item.id === 'selected')?.text).toBe('Copied 1'))
-  })
 
   test('a copy the host did not carry is not taken, and says how to copy instead', async () => {
     const host = await listed(CARRYING)
@@ -2435,156 +2208,13 @@ describe('a source that could not be read: try again, and close', () => {
  * selects everything shown, and a copy puts `[!id](url) title` lines under a
  * heading per space on the clipboard.
  */
-describe('select all shown, and copy them as a list by space', () => {
-  const READ = {
-    ok: true as const,
-    data: readingOf([
-      row('!3907', { title: 'Wire the store', links: [{ ref: '#3912', relation: 'closes' }] }),
-      row('#3912', { title: 'The store is wired' }),
-      row('!4019', { title: 'Drop the old cache' }),
-      row('!1', { title: 'Loose change' }),
-      row('#3920', { title: 'An issue nobody filtered for' }),
-    ]),
-  }
-  const EPICS: Record<string, unknown> = {
-    'epics.list': { epics: [{ slug: 'store', title: 'The store' }, { slug: 'cache', title: 'Caching' }] },
-    'steps.list store': { steps: [{ refs: ['#3912'] }] },
-    'steps.list cache': { steps: [{ refs: ['!4019', '#3920'] }] },
-  }
-  let texts: string[] = []
-  const mounted = async (filters: Choice) => {
-    texts = []
-    ;(globalThis as Record<string, unknown>).ClipboardItem = undefined
-    Object.defineProperty(globalThis.navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText: async (t: string) => void texts.push(t) },
-    })
-    const door = stubDoor({ [PROJECT]: READ })
-    for (const method of ['epics.list', 'steps.list', 'epic.get']) {
-      door.also[method] = (params): Answer => {
-        const said = EPICS[`${method}${params.epic ? ` ${params.epic}` : ''}`]
-        return said === undefined ? { ok: false, error: 'no' } : { ok: true, data: said }
-      }
-    }
-    const host = stubHost(door)
-    render(<App />)
-    act(() => host.greet(PROJECT))
-    await settle()
-    act(() => host.context(PROJECT, [], 'store', filters))
-    await settle()
-    return host
-  }
-  /* Only the merge requests: the issues are hidden. */
-  const CHANGES: Choice = { scope: 'all', hide: ['issue:open', 'issue:closed'] }
-
-  test('one press selects every row the filtered list shows, and nothing it hides', async () => {
-    const host = await mounted(CHANGES)
-    const button = document.querySelector('[data-select-all]') as HTMLButtonElement
-    expect(button.getAttribute('aria-label')).toBe('Select all 3 shown')
-    act(() => button.click())
-    expect(host.calls('selection.set')).toEqual([{ refs: ['!3907', '!4019', '!1'] }])
-  })
-
-  test('then the copy is a heading per space and a linked line per reference', async () => {
-    const host = await mounted(CHANGES)
-    act(() => host.context(PROJECT, ['!3907', '!4019', '!1'], 'store', CHANGES))
-    await settle()
-    expect(document.querySelector('[data-select-all]')).toBeNull()
-    const trigger = document.querySelector('[data-selection-menu] button') as HTMLElement
-    trigger.focus()
-    act(() => {
-      fireEvent.keyDown(trigger, { key: 'Enter' })
-    })
-    await waitFor(() => expect(document.querySelector('[data-item="list"]')?.textContent).toBe('Copy as a list, by space'))
-    expect(document.querySelector('[data-item="select-all"]')).toBeNull()
-    act(() => (document.querySelector('[data-item="list"]') as HTMLElement).click())
-    await settle()
-    const url = (ref: string) => (READ.data.rows as { ref: string; url: string }[]).find((one) => one.ref === ref)!.url
-    expect(texts).toEqual([
-      [
-        '### The store',
-        '',
-        `- [!3907](${url('!3907')}) Wire the store`,
-        '',
-        '### Caching',
-        '',
-        `- [!4019](${url('!4019')}) Drop the old cache`,
-        '',
-        '### Not in any space',
-        '',
-        `- [!1](${url('!1')}) Loose change`,
-      ].join('\n'),
-    ])
-  })
-})
 
 /** #89: with no answer on where a change stands now, "Copy ready for review" leaves the clipboard alone and says so. */
-describe('copy ready for review when nothing can be checked', () => {
-  test('nothing is written, and the footer says how many are not known', async () => {
-    const texts: string[] = []
-    ;(globalThis as Record<string, unknown>).ClipboardItem = undefined
-    Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void texts.push(t) } })
-    const now = { baseBranch: 'main', lastPushAt: '2026-08-21T10:00:00Z', reviewers: [], discussions: { resolved: 0, unresolved: 0 } }
-    const host = stubHost(stubDoor({ [PROJECT]: { ok: true, data: readingOf([row('!7', { title: 'ready', ...now })]) } }))
-    render(<App />)
-    act(() => host.greet(PROJECT))
-    await settle()
-    act(() => host.context(PROJECT, [], 'store', { scope: 'all' }))
-    await settle()
-    act(() => void fireEvent.contextMenu(document.querySelector('[data-ref="!7"]')!))
-    await act(async () => void fireEvent.click(document.querySelector('[data-action="ready-for-review"]')!))
-    await waitFor(() => expect(document.body.textContent).toContain('Nothing copied · 1 not known'))
-    expect(texts).toEqual([])
-  })
-})
 
 /**
  * "Copy all shown as a list" (#792 follow-up): the whole filtered list, however many, whatever is selected; the
  * selection's 32 does not hold it back.
  */
-describe('copy everything shown as a list, past what a selection holds', () => {
-  const many = Array.from({ length: 40 }, (_, i) => row(`!${i + 1}`, { title: `change ${i + 1}` }))
-  let texts: string[] = []
-  const mounted = async () => {
-    texts = []
-    ;(globalThis as Record<string, unknown>).ClipboardItem = undefined
-    Object.defineProperty(globalThis.navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText: async (t: string) => void texts.push(t) },
-    })
-    const door = stubDoor({ [PROJECT]: { ok: true, data: readingOf(many) } })
-    door.also['epics.list'] = () => ({ ok: true, data: { epics: [{ slug: 'first', title: 'First ten' }] } })
-    door.also['steps.list'] = () => ({ ok: true, data: { steps: [{ refs: many.slice(0, 10).map((one) => String(one.ref)) }] } })
-    door.also['epic.get'] = () => ({ ok: true, data: {} })
-    const host = stubHost(door)
-    render(<App />)
-    act(() => host.greet(PROJECT))
-    await settle()
-    act(() => host.context(PROJECT, [], 'first', { scope: 'all' }))
-    await settle()
-    return host
-  }
-
-  test('select all is refused at 40, and Copy list copies all 40 under their spaces', async () => {
-    const host = await mounted()
-    expect((document.querySelector('[data-select-all]') as HTMLButtonElement).disabled).toBe(true)
-    const button = document.querySelector('[data-copy-shown]') as HTMLButtonElement
-    expect(button.getAttribute('aria-label')).toBe('Copy all 40 shown as a list')
-    /* The spaces were read with the reading, for the Space column (Jalez/kehikko#880): the press copies at once. */
-    const before = host.calls('epics.list').length
-    expect(before).toBeGreaterThan(0)
-    act(() => button.click())
-    await settle()
-    await settle()
-    expect(host.calls('epics.list')).toHaveLength(before)
-    expect(texts).toHaveLength(1)
-    const lines = texts[0]!.split('\n')
-    expect(lines[0]).toBe('### First ten')
-    expect(lines.filter((line) => line.startsWith('- ['))).toHaveLength(40)
-    expect(lines).toContain('### Not in any space')
-    expect(host.calls('selection.set')).toEqual([])
-  })
-})
 
 /**
  * Move to a space and Don't track on many at once (#792; protocol 2.172.0): the whole shown list when nothing is

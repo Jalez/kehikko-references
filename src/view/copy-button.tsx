@@ -2,11 +2,12 @@ import { Check, Copy } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { copyPayload, payloadOfAll, type Copyable } from '@/live/copy.ts'
+import { copyPayload, type Copyable } from '@/live/copy.ts'
+import { DEFAULT_CHOICE, formatCopy } from '@/live/copy-choice.ts'
 import { useReadingUrls, useStackChoice } from './copy-many.tsx'
 
 /**
- * Copies the row's reference (linked), and its title, and the stack it is in when "With stack" is on. Beside the row's button,
+ * Copies the row's reference (linked), and its title, and the stack it is in when the checklist's "Stack tree" is ticked. Beside the row's button,
  * not inside it, and stops the click anyway so nothing the row does can follow.
  * Shows a check for a moment once the clipboard took it.
  */
@@ -25,7 +26,7 @@ export function CopyButton({ row }: { row: Copyable }) {
           aria-label={`Copy ${row.ref} with its link and title${withStack ? ', and its stack' : ''}`}
           onClick={(event) => {
             event.stopPropagation()
-            void copyPayload(payloadOfAll([row], { stack: withStack, urls })).then((ok) => {
+            void copyPayload(formatCopy([row], { ...DEFAULT_CHOICE, stack: withStack }, { urls })).then((ok) => {
               if (!ok) return
               setDone(true)
               if (timer.current) clearTimeout(timer.current)
