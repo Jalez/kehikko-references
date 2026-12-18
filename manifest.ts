@@ -34,7 +34,8 @@ export const HELP = {
     {
       title: 'What agents can do',
       points: [
-        'One tool, list_for_review: the changes as a list to ask for reviews with, grouped by space, a linked line each with a suggested reviewer and the rule that picked them. By ids, or a filter: ready-for-review, drafts, not-drafts, open.',
+        'list_for_review: the changes as a list to ask for reviews with, grouped by space, a linked line each with a suggested reviewer and the rule that picked them. By ids, or a filter: ready-for-review, drafts, not-drafts, open.',
+        'select_references: makes the selection the references an agent names, replacing what was selected, at most 32. It is the same selection you make, changed and cleared the same way; the agent is told which it could not select and why.',
         'Otherwise an agent reads the same issues and changes through Kehikot, and sees what is picked on the kehikko.',
         'An agent may press Sort by and Group by space in the header; they change only how the list is ordered.',
       ],
@@ -198,6 +199,11 @@ export const HELP = {
  * not a second reading: it asks the host for the same stored reading the page
  * draws (`askHost`), and goes through the same `forReview` the page's copy
  * does, so the two cannot say different things.
+ *
+ * 3.43.0 (Jalez/kehikko#1107) adds `select_references`: the refs an agent names
+ * become the selection, through the open page's own `selection.set`, sent to it
+ * over the module's event stream (`server/picks.ts`). One selection, the
+ * person's controls; nothing kept here or by the host beyond what a tick sets.
  *
  * ## `storage: true`, which this app used to be right to refuse
  *
@@ -419,7 +425,7 @@ export const MANIFEST: Manifest = manifestSchema.parse({
   mcp: {
     url: '/mcp',
     transport: 'http',
-    about: 'Issues & PRs: list_for_review — changes grouped by space, a linked line each, with a suggested reviewer and the rule that picked them.',
+    about: 'Issues & PRs: list_for_review — changes by space, each with a suggested reviewer — and select_references, which makes the selection the references named.',
   },
   /* What its content belongs to (protocol 2.29.0): one mode per scope, the default first. */
   modes: [

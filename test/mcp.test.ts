@@ -35,6 +35,7 @@ function deps(): DoorDeps & { asked: { method: string; params: Record<string, un
     },
     owners: async () => ({ owners: [], committers: [{ login: 'gil', count: 3 }] }),
     live: async (_project, asks) => new Map(asks.map((one): [string, Live] => [one.ref, { at: one.ref === '!5800' ? 'conflicts' : 'merges', headAt: PUSHED, changedAt: PUSHED }])),
+    publish: () => 0,
   }
 }
 
@@ -92,7 +93,7 @@ describe('the door', () => {
   test('lists the one read-only tool, and answers a call as text', async () => {
     const list = await mcp({ id: 1, method: 'tools/list' }, deps())
     const tools = (list.body as { result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] } }).result.tools
-    expect(tools.map((t) => t.name)).toEqual([TOOL])
+    expect(tools.map((t) => t.name)).toEqual([TOOL, 'select_references'])
     expect(tools[0]!.annotations.readOnlyHint).toBe(true)
     const call = await mcp({ id: 2, method: 'tools/call', params: { name: TOOL, arguments: { project: '/elsewhere' } } }, deps())
     expect(call.body).toMatchObject({ result: { isError: true } })

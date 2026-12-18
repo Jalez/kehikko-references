@@ -6,6 +6,7 @@ import { defineConfig } from 'vite'
 import { doors, serves } from 'kehikot-module-protocol/serve'
 
 import { BUILD, MANIFEST, STUB_HOST, answer, ours } from './doors.ts'
+import { PICKS_STREAM } from './server/picks.ts'
 import { forgetToldEverywhere } from './forget-told.ts'
 import { ID, PREFERRED_PORT } from './manifest.ts'
 
@@ -77,7 +78,7 @@ export default defineConfig({
   base: './',
   plugins: [
     serves({ id: ID, prefer: PREFERRED_PORT }),
-    doors({ manifest: MANIFEST, answer, build: BUILD, ours, ancestors: [STUB_HOST], page: { title: 'Issues & PRs' } }),
+    doors({ manifest: MANIFEST, answer, build: BUILD, ours, ancestors: [STUB_HOST], page: { title: 'Issues & PRs' }, stream: PICKS_STREAM }),
     react(),
     tailwindcss(),
     /* 3.29.0: the record 3.28.0 kept of what it told agents, removed once the host says where it is. */
