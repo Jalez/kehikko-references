@@ -125,8 +125,8 @@ const TICK_OF = new Map(CHOICE_TICKS.map((tick) => [tickId(tick.key), tick.key])
 
 /**
  * The checklist and its one Copy: a toggle per tick under its heading, then Copy, which hands the host the text.
- * Each marked `menu` (protocol 2.206.0): a host draws them in the footer's "⋯" at every width, the checklist over
- * the button. Each `optional` too, so a host before 2.206.0 still puts them together in "⋯" when narrow.
+ * Each marked `menu` (protocol 2.207.0): a host draws them in the footer's "⋯" at every width, the checklist over
+ * the button. Each `optional` too, so a host before 2.207.0 still puts them together in "⋯" when narrow.
  */
 function pushCopy(items: FooterItemInput[], copy: FooterCopy | null | undefined, tip: (text: string) => string): void {
   if (!copy) return

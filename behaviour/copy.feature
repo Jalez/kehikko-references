@@ -152,7 +152,7 @@ Feature: One copy, with a checklist of what it takes
 
   Scenario: A host before the ⋯ mark puts the checklist and Copy in its row at 380 pixels
     Given I have selected "!1"
-    When a host before protocol 2.206.0 lays the footer out at 380 pixels
+    When a host before protocol 2.207.0 lays the footer out at 380 pixels
     Then every tick and Copy is in the footer's row
 
   Scenario: An agent's list for review is the same copy
