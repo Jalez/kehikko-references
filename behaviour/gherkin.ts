@@ -17,8 +17,10 @@ interface Scenario {
 const STEP = /^(Given|When|Then|And|But)\s+(.*)$/
 
 /** The scenarios of a feature's text, outlines spelled out once per example, each with the background first. */
-export function scenariosOf(text: string): { feature: string; scenarios: Scenario[] } {
+export function scenariosOf(text: string) {
   let feature = ''
+  const titles: string[] = []
+  let tags: string[] = []
   const background: string[] = []
   const scenarios: Scenario[] = []
   let current: { name: string; steps: string[]; outline: boolean; examples: string[][] } | null = null
@@ -39,22 +41,36 @@ export function scenariosOf(text: string): { feature: string; scenarios: Scenari
   for (const raw of text.split('\n')) {
     const line = raw.trim()
     if (!line || line.startsWith('#')) continue
+    if (line.startsWith('@')) {
+      tags.push(...line.split(/\s+/).filter(tag => tag.startsWith('@UC-')))
+      continue
+    }
+    const declaration = line.startsWith('Scenario Outline:') || line.startsWith('Scenario:')
+    if (tags.length && !declaration) throw new Error(`Unbound use case: ${tags.join(' ')}`)
     if (line.startsWith('Feature:')) feature = line.slice(8).trim()
     else if (line.startsWith('Background:')) {
       close()
       inBackground = true
-    } else if (line.startsWith('Scenario Outline:') || line.startsWith('Scenario:')) {
+    } else if (declaration) {
       close()
       inBackground = false
       inExamples = false
       const outline = line.startsWith('Scenario Outline:')
-      current = { name: line.slice(line.indexOf(':') + 1).trim(), steps: [], outline, examples: [] }
+      const name = line.slice(line.indexOf(':') + 1).trim()
+      const id = name.split(' ')[0]!
+      if (!/^UC-\d{3}$/.test(id) || tags.length !== 1 || tags[0] !== `@${id}`) {
+        throw new Error(`Expected one matching use case tag for "${name}", got ${tags.join(' ') || 'none'}`)
+      }
+      titles.push(name)
+      tags = []
+      current = { name, steps: [], outline, examples: [] }
     } else if (line.startsWith('Examples:')) inExamples = true
     else if (line.startsWith('|') && inExamples && current) current.examples.push(line.split('|').slice(1, -1).map((cell) => cell.trim()))
     else if (STEP.test(line)) (inBackground ? background : current?.steps)?.push(line.replace(STEP, '$2'))
   }
   close()
-  return { feature, scenarios }
+  if (tags.length) throw new Error(`Unbound use case: ${tags.join(' ')}`)
+  return { feature, titles, scenarios }
 }
 
 /** Run a feature's scenarios as tests, each on a fresh world. */
