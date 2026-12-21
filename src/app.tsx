@@ -53,6 +53,7 @@ import { liveReader } from '@/wire/live.ts'
 import { ownersReader } from '@/wire/owners.ts'
 import { Heading } from '@/view/heading.tsx'
 import { SelectAllButton, SelectionMenu, type SelectAll } from '@/view/selection-menu.tsx'
+import { ReviewDialog } from '@/view/review-list.tsx'
 import { allShown } from '@/live/select-all.ts'
 import { followPicks } from '@/wire/picks.ts'
 import { batchNote, batchNoun, batchOf, batchRefs, spaceOptions, type BatchNote } from '@/live/batch.ts'
@@ -887,6 +888,7 @@ export function App() {
   }, [footing, copyFrom, copyChoice, asks])
   const builtNow = footerBuilt && footerBuilt.from === copyFrom && footerBuilt.choice === copyChoice && footerBuilt.asks === asks ? footerBuilt.built : null
 
+  const [reviews, setReviews] = useState(false)
   footerPress.current = (item, value, carried) =>
     footerPressed(
       item,
@@ -894,6 +896,7 @@ export function App() {
       {
         copied: () => void (builtNow && say(copiedOf(builtNow, copyChoice))),
         setChoice: tick,
+        review: () => setReviews(true),
         clear: () => select([]),
         selectAll: () => selectAll?.refused === null && selectAll.onSelect(),
         moveTo: (id) => {
@@ -1025,6 +1028,7 @@ export function App() {
         position: oneUp && ordered.length ? positionSaid(oneUpAt.at, ordered.length) : null,
         menu: menuSaid,
         trouble: troubleNow,
+        review: true,
         selectAll: selectAll ? { shown: selectAll.shown, refused: selectAll.refused } : null,
         copy: shown.length
           ? {
@@ -1206,6 +1210,7 @@ export function App() {
           )
         )}
       </div>
+      {reviews && <ReviewDialog rows={shown} asks={asks} select={select} close={() => setReviews(false)} />}
       {itemMenu.menu && (
         <ItemMenu at={itemMenu.menu} rows={rows} shown={oneUp ? ordered : shown} onClose={itemMenu.close} onCopied={onMenuCopied} stack={copyChoice.stack} onStack={(on) => tick('stack', on)} />
       )}
@@ -1246,6 +1251,7 @@ export function App() {
           }
           action={
             <>
+              {where === 'hosted' && <button data-review-lists className="shrink-0 text-xs" onClick={() => setReviews(true)}>Review lists</button>}
               {selected.length >= 1 ? (
                 <SelectionMenu
                   count={selected.length}

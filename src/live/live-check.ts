@@ -18,6 +18,8 @@ export type Live =
   | {
       at: 'merges' | 'conflicts'
       /** When the source's newest commit was made. */
+      headSha?: string
+      baseSha?: string
       headAt: string
       /** When its newest commit that is not a merge was made: a merge of the target changes nothing to review. Absent: it has none. */
       changedAt?: string
@@ -58,7 +60,7 @@ export function livesIn(raw: unknown): Map<string, Live> {
     if (!isObject(one)) continue
     if (one.at === 'unknown') out.set(ref, { at: 'unknown', why: text(one.why) ? one.why : 'not checked' })
     else if ((one.at === 'merges' || one.at === 'conflicts') && text(one.headAt)) {
-      out.set(ref, { at: one.at, headAt: one.headAt, ...(text(one.changedAt) ? { changedAt: one.changedAt } : {}) })
+      out.set(ref, { at: one.at, headAt: one.headAt, ...(text(one.headSha) && text(one.baseSha) ? { headSha: one.headSha, baseSha: one.baseSha } : {}), ...(text(one.changedAt) ? { changedAt: one.changedAt } : {}) })
     }
   }
   return out

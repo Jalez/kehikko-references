@@ -68,6 +68,7 @@ export const FOOTER = {
   copy: 'copy',
   moveTo: 'move-to',
   untrack: 'untrack',
+  review: 'review-lists',
   selectAll: 'select-all',
   epics: 'epics',
   clear: 'clear',
@@ -84,6 +85,7 @@ export const FOOTER = {
  * ("Copied 12"), or why it did not.
  */
 export interface FooterNow {
+  review?: boolean
   position?: string | null
   /** The item menu's last copy, said for a few seconds: what it took, or a refusal sentence. */
   menu?: { said: string; tooltip?: string } | null
@@ -202,6 +204,10 @@ export function footerItems(facts: HeadingFacts, selection: FooterSelection | nu
     })
     items.push({ kind: 'run', id: FOOTER.troubleClose, label: 'Dismiss', icon: 'x', actsOn: FOOTER.trouble, optional: true, tooltip: 'Dismiss this until a source fails differently.' })
   }
+  if (now.review) items.push({
+    kind: 'run', id: FOOTER.review, label: 'Review lists', align: 'end', optional: true,
+    tooltip: 'Check readiness or find changes for a reviewer and select the matches.',
+  })
   if (now.selectAll) {
     items.push({
       kind: 'run',
@@ -299,6 +305,7 @@ function pushBatch(items: FooterItemInput[], batch: FooterNow['batch'], tip: (te
 
 /** What a footer press can do, handed in by the page. */
 export interface FooterActs {
+  review?: () => void
   /** The host wrote the copy (protocol 2.40.0): say so ("Copied 3", "Copied 2 + stack"); nothing is written here. */
   copied: () => void
   /** A tick of the copy's checklist was turned on or off. */
@@ -338,6 +345,7 @@ export async function footerPressed(item: string, value: unknown, acts: FooterAc
     if (typeof value !== 'boolean') return 'Say whether to tick it: true or false.'
     return void acts.setChoice(tick, value)
   }
+  if (item === FOOTER.review) return void acts.review?.()
   if (item === FOOTER.selectAll) return void acts.selectAll?.()
   if (item === FOOTER.moveTo) {
     if (typeof value !== 'string') return 'Pick a space to move them to.'

@@ -4,6 +4,7 @@ import { ID, VERSION } from '../manifest.ts'
 import { collect } from '../src/live/collect.ts'
 import { DETAIL_MOST, Enricher, type DetailAnswer } from '../src/live/enrich.ts'
 import { askEpics, namedBy, type EpicsReading } from '../src/live/epics.ts'
+import { forPerson, labelled } from '../src/live/review-list.ts'
 import { FILTER_SAID, REVIEW_FILTERS, forReview, leftSaid, myChanges, type Pick, type ReviewFilter } from '../src/live/for-review.ts'
 import { LIVE_MOST, type Live, type LiveAsk } from '../src/live/live-check.ts'
 import { LIMITS } from 'kehikot-module-protocol'
@@ -38,7 +39,7 @@ export function tools() {
       description: [
         'The changes of a project as a list to ask for reviews with, in Markdown: a `### Space` heading per space (from the journey steps that name them), then `- [!4916](url) title (suggested: @login)` per change. Ones a person reviewed before their newest commits come last, under `## To review again`, naming that reviewer.',
         'Name the changes with `ids` (as the list writes them: `!4916`, `gh#41`, or `#41`), or narrow with `filter`: `ready-for-review` (the default), `drafts`, `not-drafts`, `open`; `mine` keeps the ones the person opened.',
-        'Ready for review: open, and nothing blocks it, whatever its labels say: not a draft, approved, waiting on its author, with changes requested, an unresolved thread, or failed or canceled CI, and no conflict with its target as git says now. One that could not be checked, or was pushed to since Kehikot read it, is named below the list and is not part of it: never ask for its review on this answer.',
+        'Ready for review: open, and nothing blocks it, whatever its labels say: not a draft, approved, waiting on its author, with changes requested, an unresolved thread, or a required rebase. Requires passed CI on the current head and no conflict with its target as git says now. One that could not be checked, or was pushed to since Kehikot read it, is named below the list and is not part of it: never ask for its review on this answer.',
         'Suggested reviewer: an assigned reviewer, else somebody who already reviewed or commented, else a code owner of its files (CODEOWNERS), else the most frequent other committer on its files (git log). Never the author or a bot.',
         `Cost: no tracker call for the list; one detail read of at most ${DETAIL_MOST} changes the summary names no reviewer for, kept by the host and by this door until the change moves. Ready for review also asks git for the current heads of at most ${LIVE_MOST} changes.`,
       ].join(' '),
@@ -49,6 +50,8 @@ export function tools() {
           epic: { type: 'string', description: 'Only this epic’s changes (its slug). Left out: the whole project’s reading.' },
           ids: { type: 'array', items: { type: 'string' }, maxItems: 64, description: 'The changes to list, by id. With ids, filter is ignored.' },
           filter: { type: 'string', enum: [...REVIEW_FILTERS], description: 'Which open changes, when no ids are named. Default ready-for-review.' },
+          reviewer: { type: 'string', description: 'Instead of filter or ids, find open changes needing this reviewer by partial name or login. Ask which if ambiguous and retry with host/@login.' },
+          label: { type: 'string', description: 'Exact workflow label, e.g. waiting for final approval. With filter or reviewer.' },
           mine: { type: 'boolean', description: 'Only the changes the person opened. Not with ids.' },
         },
         required: ['project'],
@@ -60,6 +63,7 @@ export function tools() {
       name: SELECT,
       description: [
         `Make the selection in the Issues & PRs list open on this project exactly these references, replacing what was selected: at most ${LIMITS.REFS}, written as the list writes them (\`!4916\`, \`gh#41\`, \`#41\`), for example the ones list_for_review gave. An empty list clears the selection.`,
+        'Instead of refs, pass review with the same options as list_for_review to select its matches directly. Empty or ambiguous results leave selection alone.',
         'It is the same selection a person makes: they see the rows ticked, and copy, move, change or clear them as usual.',
         'A reference not in the project’s issues and changes is not selected, and the answer says which and why. More than the limit, or a project with no Issues & PRs page open, selects nothing and says so.',
         'Cost: the host’s stored reading, and a read by ref of the ones it does not hold. No tracker call otherwise.',
@@ -68,9 +72,13 @@ export function tools() {
         type: 'object',
         properties: {
           project: { type: 'string', description: 'The absolute directory of the project — the folder the kehikko is standing in.' },
+          review: { type: 'object', properties: {
+            reviewer: { type: 'string' }, label: { type: 'string' }, mine: { type: 'boolean' }, epic: { type: 'string' },
+            filter: { type: 'string', enum: ['ready-for-review'] },
+          }, additionalProperties: false },
           refs: { type: 'array', items: { type: 'string' }, maxItems: LIMITS.REFS, description: 'The references to select, in order. Empty clears the selection.' },
         },
-        required: ['project', 'refs'],
+        required: ['project'],
         additionalProperties: false,
       },
       annotations: { title: 'Select references', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -131,7 +139,18 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((one): on
 export async function listForReview(args: Record<string, unknown>, deps: DoorDeps = DEPS): Promise<string> {
   const at = await deps.project(args)
   if (!at.ok) throw new Error(at.why)
-  const project = at.path
+  return reviewAnswer(args, deps, at.path, false)
+}
+
+async function reviewAnswer(args: Record<string, unknown>, deps: DoorDeps, project: string, select: boolean): Promise<string> {
+  for (const key of ['reviewer', 'label'] as const) {
+    const value = args[key]
+    if (value !== undefined && (typeof value !== 'string' || !value.trim())) throw new Error('Provide a nonempty ' + key)
+  }
+  if (args.mine !== undefined && typeof args.mine !== 'boolean') throw new Error('mine must be true or false.')
+  if (args.epic !== undefined && (typeof args.epic !== 'string' || !args.epic.trim())) throw new Error('Provide an epic slug.')
+  const label = args.label as string | undefined
+  const reviewer = args.reviewer as string | undefined
   const ids = strings(args.ids).slice(0, 64)
   const filter = (REVIEW_FILTERS as readonly string[]).includes(String(args.filter)) ? (args.filter as ReviewFilter) : 'ready-for-review'
   if (args.filter !== undefined && filter !== args.filter) throw new Error(`filter is one of ${REVIEW_FILTERS.join(', ')}.`)
@@ -155,6 +174,24 @@ export async function listForReview(args: Record<string, unknown>, deps: DoorDep
     }
   }
 
+  if ((ids.length && (label || reviewer)) || (reviewer && args.filter)) throw new Error('Use reviewer without ids or filter, and label without ids.')
+  const mine = args.mine === true && !ids.length
+  const scoped = mine ? myChanges(rows) : rows
+  if (!scoped) throw new Error('Kehikot does not know who the person is on this tracker, so it cannot tell their changes. Ask without mine.')
+  const finish = (text: string, matches: readonly { ref: string }[]) => {
+    if (!select) return text
+    if (!matches.length) return text + '\nSelection unchanged.'
+    return text + '\n' + publishSelection(project, { refs: matches.map(row => row.ref), unselected: [] }, deps)
+  }
+  if (reviewer) {
+    const found = forPerson(scoped, reviewer, label)
+    const lines = [found.message!, ...(found.choices ?? []).map(one => one.label)]
+    for (const row of found.rows) lines.push(`- ${row.ref} ${row.title} — ${found.reasons.get(row.ref)}`)
+    if (found.unsure.length) lines.push('Could not be told: ' + leftSaid(found.unsure))
+    if (!found.rows.length && !found.choices) lines.push('Nothing to list.')
+    return finish(lines.join('\n'), found.rows)
+  }
+  const from = labelled(scoped, label)
   const spaces = await askEpics(
     async (method, params) => {
       const said = await deps.ask(method, params as Record<string, unknown>, project)
@@ -166,9 +203,6 @@ export async function listForReview(args: Record<string, unknown>, deps: DoorDep
   )
   const enricher = enricherFor(project, deps)
   const before = { ...enricher.spent }
-  const mine = args.mine === true && !ids.length
-  const from = mine ? myChanges(rows) : rows
-  if (!from) throw new Error('Kehikot does not know who the person is on this tracker, so it cannot tell their changes. Ask without mine.')
   const got = await forReview(from, pick, spaces.ok ? (spaces.reading as EpicsReading) : null, enricher, (asks) => deps.live(project, asks))
 
   const pending = missing.filter((one) => one.reason === 'pending').map((one) => String(one.ref))
@@ -183,7 +217,7 @@ export async function listForReview(args: Record<string, unknown>, deps: DoorDep
   const detail = enricher.spent.detail - before.detail
   const local = enricher.spent.owners - before.owners
   said.push(`Cost: the host's stored reading; ${detail ? `a detail read of ${detail} ${detail === 1 ? 'change' : 'changes'}` : 'no detail read'}; ${local} local CODEOWNERS and git log ${local === 1 ? 'read' : 'reads'}.`)
-  return said.join('\n')
+  return finish(said.join('\n'), got.rows)
 }
 
 let picks = 0
@@ -198,6 +232,13 @@ export async function selectReferences(args: Record<string, unknown>, deps: Door
   const at = await deps.project(args)
   if (!at.ok) throw new Error(at.why)
   const project = at.path
+  if (args.review !== undefined) {
+    const options = args.review
+    if (args.refs !== undefined || !options || typeof options !== 'object' || Array.isArray(options) ||
+        Object.keys(options).some(key => !['reviewer', 'label', 'mine', 'epic', 'filter'].includes(key)) ||
+        ('filter' in options && options.filter !== 'ready-for-review')) throw new Error('Use review with a reviewer or ready-for-review, without refs.')
+    return reviewAnswer({ ...options }, deps, project, true)
+  }
   if (!Array.isArray(args.refs)) throw new Error('Name the references to select as refs, a list; an empty list clears the selection.')
   const named = args.refs.filter((one): one is string => typeof one === 'string')
 
@@ -224,6 +265,12 @@ export async function selectReferences(args: Record<string, unknown>, deps: Door
   const couldNot = sorted.unselected.map((one) => `${one.ref}: ${one.why}`).join('; ')
   if (unique.length && !sorted.refs.length) throw new Error(`Nothing was selected, and the selection was left as it was. ${couldNot}.`)
 
+  return publishSelection(project, sorted, deps)
+}
+
+function publishSelection(project: string, sorted: { refs: string[]; unselected: { ref: string; why: string }[] }, deps: DoorDeps) {
+  if (sorted.refs.length > LIMITS.REFS) throw new Error(`At most ${LIMITS.REFS} references can be selected. Narrow the list first.`)
+  const couldNot = sorted.unselected.map(one => `${one.ref}: ${one.why}`).join('; ')
   picks += 1
   const reached = deps.publish(project, { id: `pick-${Date.now()}-${picks}`, refs: sorted.refs })
   if (!reached) throw new Error('No Issues & PRs list is open on this project, so nothing was selected. The person opens one on a kehikko; then ask again.')

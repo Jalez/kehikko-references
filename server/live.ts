@@ -131,7 +131,7 @@ async function checkRemote(project: string, remote: string, asks: readonly LiveA
       ])
       /* 0 merges, 1 conflicts; anything else is git not being able to say. */
       if ((merge.code !== 0 && merge.code !== 1) || !headAt.ok || !headAt.out.trim() || !changed.ok) unknown(ask, 'git could not work out the merge')
-      else out.set(ask.ref, { at: merge.code === 0 ? 'merges' : 'conflicts', headAt: headAt.out.trim(), ...(changed.out.trim() ? { changedAt: changed.out.trim() } : {}) })
+      else out.set(ask.ref, { at: merge.code === 0 ? 'merges' : 'conflicts', headSha: head, baseSha: base, headAt: headAt.out.trim(), ...(changed.out.trim() ? { changedAt: changed.out.trim() } : {}) })
     }
   }
   await Promise.all(Array.from({ length: AT_ONCE }, work))

@@ -426,7 +426,7 @@ export const MANIFEST: Manifest = manifestSchema.parse({
   mcp: {
     url: '/mcp',
     transport: 'http',
-    about: 'Issues & PRs: list_for_review — changes by space, each with a suggested reviewer — and select_references, which makes the selection the references named.',
+    about: 'Issues & PRs: list_for_review — ready changes or outstanding reviews by name, optionally filtered by label — and select_references for the matches or named references.',
   },
   /* What its content belongs to (protocol 2.29.0): one mode per scope, the default first. */
   modes: [

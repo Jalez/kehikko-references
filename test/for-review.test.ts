@@ -1,3 +1,4 @@
+import { green, heads } from './fixtures.ts'
 import { describe, expect, test } from 'bun:test'
 
 import { collect } from '@/live/collect.ts'
@@ -10,8 +11,8 @@ import { row } from './fixtures.ts'
 /** Jalez/kehikko#880: the list for review, shared by the copy and the tool. */
 
 const rows = collect([
-  row('!4916', { title: 'fix(tools): add an offered tool', url: 'https://g.test/4916', authorLogin: 'ann', reviewers: [{ login: 'bo', state: 'requested' }] }),
-  row('!5723', { title: 'feat(shared): a tool package', url: 'https://g.test/5723', authorLogin: 'ann' }),
+  row('!4916', { ...green, title: 'fix(tools): add an offered tool', url: 'https://g.test/4916', authorLogin: 'ann', reviewers: [{ login: 'bo', state: 'requested' }] }),
+  row('!5723', { ...green, title: 'feat(shared): a tool package', url: 'https://g.test/5723', authorLogin: 'ann' }),
   row('!4798', { title: 'feat(agents): bundle tools', url: 'https://g.test/4798', authorLogin: 'cy', draft: true }),
   row('gh#9', { kind: 'change', title: 'on GitHub', url: 'https://github.com/o/r/pull/9', authorLogin: 'dee', labels: ['waiting-on-author'] }),
   row('#3', { title: 'an issue' }),
@@ -73,16 +74,16 @@ describe('the list', () => {
 describe('ready for review, as they stand now', () => {
   const pushed = '2026-08-21T10:00:00Z'
   const change = (n: number, more: Record<string, unknown> = {}) =>
-    row(`!${n}`, { title: `change ${n}`, url: `https://g.test/${n}`, authorLogin: 'ann', baseBranch: 'main', lastPushAt: pushed, discussions: { resolved: 0, unresolved: 0 }, reviewers: [{ login: 'bo', state: 'requested' }], ...more })
+    row(`!${n}`, { ...green, title: `change ${n}`, url: `https://g.test/${n}`, authorLogin: 'ann', baseBranch: 'main', lastPushAt: pushed, discussions: { resolved: 0, unresolved: 0 }, reviewers: [{ login: 'bo', state: 'requested' }], ...more })
   const now = collect([
     change(1),
-    change(2, { reviewers: [{ login: 'cy', state: 'commented', reviewedAt: '2026-08-20T10:00:00Z' }] }),
+    change(2, { reviewers: [{ login: 'cy', state: 'commented', historyComplete: true, reviewedAt: '2026-08-20T10:00:00Z' }] }),
     change(3),
     change(4),
     change(5, { baseBranch: undefined }),
     change(6, { pipeline: 'canceled' }),
   ])
-  const merges: Live = { at: 'merges', headAt: pushed, changedAt: pushed }
+  const merges: Live = { at: 'merges', ...heads, headAt: pushed, changedAt: pushed }
   const asked: string[][] = []
   const live: LiveReader = async (asks) => {
     asked.push(asks.map((one) => one.ref))
@@ -108,9 +109,9 @@ describe('ready for review, as they stand now', () => {
       ].join('\n'),
     )
     expect(got.payload.html).toContain('<h2>To review again</h2><h3>Auth</h3>')
-    expect(leftSaid(got.blocked)).toBe('!3 (waiting on its author: conflicts with main)')
+    expect(leftSaid(got.blocked)).toBe('!6 (its pipeline was canceled), !3 (waiting on its author: conflicts with main)')
     expect(leftSaid(got.unsure)).toBe('!4 (not checked), !5 (its target branch is not known)')
-    expect(leftShort(got)).toBe('1 blocked, 2 not known')
+    expect(leftShort(got)).toBe('2 blocked, 2 not known')
     /* What the reading already blocks is not asked about. */
     expect(asked).toEqual([['!1', '!2', '!3', '!4']])
   })

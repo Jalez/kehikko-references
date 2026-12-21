@@ -1,5 +1,8 @@
 import { readTrackerRef, type TrackerReading } from 'kehikot-module-protocol'
 
+export const heads = { headSha: 'a'.repeat(40), baseSha: 'b'.repeat(40) }
+export const green = { ...heads, pipeline: 'success', pipelineSha: heads.headSha, needsRebase: false, conflicts: false }
+
 /**
  * Rows and readings in the shape the host's `tracker.get` answers with.
  *

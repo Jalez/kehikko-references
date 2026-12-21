@@ -60,8 +60,8 @@ describe('against the heads the remote has now', () => {
     const got = await checkLive(join(root, 'project'), [ask(1), ask(2), ask(3), ask(4, { base: 'gone' }), ask(5, { repo: 'other/project' })], run)
     const said = Object.fromEntries([...got].map(([ref, one]) => [ref, one.at === 'unknown' ? one : { ...one, headAt: Date.parse(one.headAt), changedAt: Date.parse(one.changedAt!) }]))
     expect(said).toEqual({
-      '!1': { at: 'merges', headAt: Date.parse('2026-08-23T10:00:00Z'), changedAt: Date.parse('2026-08-21T10:00:00Z') },
-      '!2': { at: 'conflicts', headAt: Date.parse('2026-08-21T11:00:00Z'), changedAt: Date.parse('2026-08-21T11:00:00Z') },
+      '!1': { headSha: expect.any(String), baseSha: expect.any(String), at: 'merges', headAt: Date.parse('2026-08-23T10:00:00Z'), changedAt: Date.parse('2026-08-21T10:00:00Z') },
+      '!2': { headSha: expect.any(String), baseSha: expect.any(String), at: 'conflicts', headAt: Date.parse('2026-08-21T11:00:00Z'), changedAt: Date.parse('2026-08-21T11:00:00Z') },
       '!3': { at: 'unknown', why: 'its source is gone' },
       '!4': { at: 'unknown', why: 'its source is gone' },
       '!5': { at: 'unknown', why: 'no git remote of this project is other/project' },

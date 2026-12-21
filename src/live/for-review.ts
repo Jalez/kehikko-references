@@ -21,7 +21,7 @@ export const REVIEW_FILTERS = ['ready-for-review', 'drafts', 'not-drafts', 'open
 export type ReviewFilter = (typeof REVIEW_FILTERS)[number]
 
 export const FILTER_SAID: Record<ReviewFilter, string> = {
-  'ready-for-review': 'ready for review: they merge, and nothing waits on their author',
+  'ready-for-review': 'ready for review: passed CI, merge cleanly, no rebase or author action needed',
   drafts: 'open drafts',
   'not-drafts': 'open changes that are not drafts',
   open: 'open changes',

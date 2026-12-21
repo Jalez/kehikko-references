@@ -9,6 +9,7 @@ Feature: One copy, with a checklist of what it takes
     And "!3" is built on "!2"
     And "!1" is in the space "Auth" and "!2" and "!3" are in the space "Store"
     And "!2" is ready for review, with "@ana" as its suggested reviewer
+    And "!3" has a canceled pipeline
     And Issues & PRs is open in a kehikko whose footer the host draws
 
   @UC-010
@@ -172,3 +173,28 @@ Feature: One copy, with a checklist of what it takes
   Scenario: UC-023 An agent's list for review is the same copy
     When an agent asks for the list for review
     Then the agent's list is what Copy makes with "Only ready for review", "By space", "Titles and links" and "Suggested reviewer" ticked
+
+  @UC-034
+  Scenario: UC-034 Select ready changes and see why the rest wait
+    When I press Review lists in the footer
+    And I press "Ready for review" in the review dialog
+    Then the review dialog shows "Held back"
+    And the review dialog shows "!1 · draft"
+    And the review dialog shows "!3 · its pipeline was canceled"
+    When I press "Replace selection with matches" in the review dialog
+    Then the review selection is "!2"
+
+  @UC-035
+  Scenario: UC-035 Select a reviewer's outstanding changes by part of a name
+    When I press Review lists in the footer
+    And I enter "Simon" as the reviewer
+    And I press "Needs a re-review" in the review dialog
+    Then the review dialog shows "not reviewed yet"
+    When I press "Replace selection with matches" in the review dialog
+    Then the review selection is "!2"
+
+  @UC-036
+  Scenario: UC-036 An earlier comment in partial history cannot establish a re-review
+    Given the agent reads only an earlier comment on "!2" from partial reviewer history
+    When an agent asks for the list for review
+    Then the agent reports incomplete history for "!2" and no re-reviews
