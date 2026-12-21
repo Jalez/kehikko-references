@@ -22,7 +22,7 @@ import { runFeature, type Step } from './gherkin.ts'
 const PROJECT = '/Users/somebody/Projects/harbour'
 const URL_OF = (n: string) => `https://gitlab.com/g/p/-/merge_requests/${n}`
 
-interface Change { ref: string; title: string; onTopOf?: string; space?: string; ready?: string }
+interface Change { ref: string; title: string; onTopOf?: string; space?: string; ready?: string; canceled?: boolean }
 
 interface World {
   changes: Change[]
@@ -63,7 +63,8 @@ function rowOf(w: World, change: Change): Record<string, unknown> {
     baseBranch: 'main',
     lastPushAt: '2026-08-20T10:00:00Z',
     discussions: { resolved: 0, unresolved: 0 },
-    ...(change.ready ? { reviewers: [{ login: change.ready, name: 'Simone', state: 'requested', historyComplete: true }] } : { draft: true, reviewers: [] }),
+    ...(change.ready ? { reviewers: [{ login: change.ready, name: 'Simone', state: 'requested', historyComplete: true }] } : { draft: !change.canceled, reviewers: [] }),
+    ...(change.canceled ? { pipeline: 'canceled' } : {}),
     ...stack,
   })
 }
@@ -202,6 +203,7 @@ const menuItems = (role: string) => [...document.querySelectorAll<HTMLElement>(`
 const words = (one: HTMLElement) => one.textContent?.replace(/^✓/, '').trim()
 
 const steps: Step<World>[] = [
+  [/^"([^"]+)" has a canceled pipeline$/, (w, ref) => void (w.changes.find(one => one.ref === ref)!.canceled = true)],
   [/^I press Review lists in the footer$/, w => press(w, 'review-lists')],
   [/^I enter "([^"]+)" as the reviewer$/, async (_, name) => {
     fireEvent.change(document.querySelector('input[aria-label="Reviewer"]')!, { target: { value: name } })

@@ -9,6 +9,7 @@ Feature: One copy, with a checklist of what it takes
     And "!3" is built on "!2"
     And "!1" is in the space "Auth" and "!2" and "!3" are in the space "Store"
     And "!2" is ready for review, with "@ana" as its suggested reviewer
+    And "!3" has a canceled pipeline
     And Issues & PRs is open in a kehikko whose footer the host draws
 
   @UC-010
@@ -177,7 +178,9 @@ Feature: One copy, with a checklist of what it takes
   Scenario: UC-034 Select ready changes and see why the rest wait
     When I press Review lists in the footer
     And I press "Ready for review" in the review dialog
-    Then the review dialog shows "!1 · draft"
+    Then the review dialog shows "Held back"
+    And the review dialog shows "!1 · draft"
+    And the review dialog shows "!3 · its pipeline was canceled"
     When I press "Replace selection with matches" in the review dialog
     Then the review selection is "!2"
 
