@@ -1,3 +1,4 @@
+import { history } from '@/live/recap.ts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { askReading, askRefresh, askTitles } from '@/live/ask.ts'
@@ -108,6 +109,7 @@ export function isNews(stamp: string, last: string): boolean {
 export type Settled = { ok: true; filters: FilterChoice } | { ok: false; why: string }
 
 export interface Kehikot {
+  mergeHistory: (now: Date) => ReturnType<typeof history>
   sight: Sight
   /**
    * Read every epic of the project and the refs each names (`epics.list`, then `steps.list` and
@@ -939,6 +941,11 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
     }
   }, [])
 
+  const mergeHistory = useCallback((now: Date) => {
+    const current = live.current()
+    return current ? history((method, params, options) => current.request(method, params, options), now) : Promise.resolve(null)
+  }, [])
+
   const inboxAct = useCallback<Kehikot['inboxAct']>(async (method, params) => {
     const current = live.current()
     if (!current) return { ok: false, why: 'Nothing is framing this page.' }
@@ -955,6 +962,7 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
       readEpics,
       goToEpic,
       askDetail,
+      mergeHistory,
       inboxAct,
       openAddress,
       where,
@@ -991,6 +999,7 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
       readEpics,
       goToEpic,
       askDetail,
+      mergeHistory,
       inboxAct,
       openAddress,
       where,

@@ -19,6 +19,21 @@ Two documents come out of the server besides the page at `/`: the manifest at
 `/.well-known/kehikot-module.json`, which is the one path a host ever asks for,
 and `/healthz`. Nothing here spends a credential.
 
+## Recap
+
+Open **Recap** in the header to see merges across the project, regardless of
+the list filters. The chart ends today and uses local calendar dates. Pick a
+day to open its pull requests and merge requests. Close or press Escape to
+return to the list.
+
+Opening Recap asks the host once for `tracker.merges` (protocol 2.211.0),
+from local midnight 59 days ago up to the moment the dialog opened. That
+covers the longest range and its preceding 30 days. Each repository and
+change number counts once on its merge date. A complete reading shows zero
+on empty days. If a repository is missing or incomplete, a plus marks known
+minimums and a dash marks unknown counts. Older hosts use the shared project
+reading, which cannot establish complete history.
+
 ## Where the rows come from, and what changed
 
 Three times now, and each move is the reason for the next.

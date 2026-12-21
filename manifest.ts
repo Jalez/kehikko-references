@@ -22,6 +22,7 @@ export const HELP = {
       points: [
         'Click a row to pick it, and the modules beside it follow: its checklist, its diff, a session about it. The checkbox adds or removes more; clicking the one picked row again clears it.',
         'Scope, in the header: This epic, Everything, Asked to review, or Mine, any role. Hide toggles open or closed issues and changes, and the query finds by words.',
+        'Recap opens a daily chart for the whole project. Choose 7, 14 or 30 days and pick a day for its merged changes. A dash means history is missing and a plus marks a minimum count.',
         'Sort by, in the View menu: Recent, Oldest, Number, State, Kind or Space. Group by space puts a heading over each space, at every width. Both are kept per container.',
         'Show only has Drafts and Not drafts, for pull and merge requests alike; neither on shows both.',
         'Space and Reviewer columns show which space names a row and who could review it, with the rule that picked them. A row you select is worked out in full: its files’ code owners, then who commits to them most.',
