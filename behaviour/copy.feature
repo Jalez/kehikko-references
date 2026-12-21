@@ -192,3 +192,9 @@ Feature: One copy, with a checklist of what it takes
     Then the review dialog shows "not reviewed yet"
     When I press "Replace selection with matches" in the review dialog
     Then the review selection is "!2"
+
+  @UC-036
+  Scenario: UC-036 An earlier comment in partial history cannot establish a re-review
+    Given the agent reads only an earlier comment on "!2" from partial reviewer history
+    When an agent asks for the list for review
+    Then the agent reports incomplete history for "!2" and no re-reviews

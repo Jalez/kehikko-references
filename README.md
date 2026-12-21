@@ -345,7 +345,8 @@ The two `##` headings are there only when something was reviewed before.
   It uses the sign-in your own `git fetch` uses, asks no tracker API, and leaves the
   project untouched: commits it lacks go to a temporary folder, removed at the end.
 - **To review again** — a person reviewed it and a commit that is not a merge came after.
-  A rebase makes every commit new, so it reads as again.
+  Only complete reviewer history establishes that the commit came after the latest
+  action. An older note in partial history leaves that comparison unknown.
 - **The review lists** in the footer cover the changes shown. Choose an exact workflow
   label if needed, then check readiness or enter a name, part of a name or an
   exact @login for **Needs a re-review**. Pick a tracker account if several match.

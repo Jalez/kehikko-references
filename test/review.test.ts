@@ -27,14 +27,14 @@ describe('ready for review', () => {
 
   test('changes requested and no push since: waiting on the author', () => {
     const said = readyForReview(
-      one({ reviewers: [{ login: 'bo', state: 'changes', reviewedAt: '2026-08-20T10:00:00Z' }], lastPushAt: '2026-08-19T10:00:00Z' }),
+      one({ reviewers: [{ login: 'bo', state: 'changes', historyComplete: true, reviewedAt: '2026-08-20T10:00:00Z' }], lastPushAt: '2026-08-19T10:00:00Z' }),
     )
     expect(said).toEqual({ ready: false, why: 'waiting on its author: changes requested' })
   })
 
   test('changes requested, then the author pushed: ready again', () => {
     const said = readyForReview(
-      one({ reviewers: [{ login: 'bo', state: 'changes', reviewedAt: '2026-08-20T10:00:00Z' }], lastPushAt: '2026-08-21T10:00:00Z' }),
+      one({ reviewers: [{ login: 'bo', state: 'changes', historyComplete: true, reviewedAt: '2026-08-20T10:00:00Z' }], lastPushAt: '2026-08-21T10:00:00Z' }),
     )
     expect(said.ready).toBe(true)
   })
@@ -103,10 +103,32 @@ describe('as it stands now', () => {
 describe('first review, or again', () => {
   const before = '2026-08-20T10:00:00Z'
   const pushed = '2026-08-21T10:00:00Z'
-  const bo = { login: 'bo', state: 'commented', reviewedAt: before }
+  const bo = { login: 'bo', state: 'commented', historyComplete: true, reviewedAt: before }
+
+  test('an observed action in partial history cannot establish a re-review', () => {
+    for (const historyComplete of [false, undefined]) {
+      const request = { login: 'bo', state: 'changes', reviewedAt: before, historyComplete }
+      expect(readyForReview(one({ reviewers: [request], lastPushAt: pushed }))).toEqual({
+        ready: false, unknown: true, why: 'review history incomplete',
+      })
+      for (const signal of [{ reviewedAt: before }, { activeAt: before }, {}]) {
+        const reviewer = { login: 'bo', state: 'commented', historyComplete, ...signal }
+        const lastActivity = Object.keys(signal).length ? undefined : { login: 'bo', kind: 'comment', at: before }
+        const change = one({ reviewers: [reviewer], lastPushAt: pushed, lastActivity })
+        expect(readyForReview(change)).toEqual({ ready: false, unknown: true, why: 'review history incomplete' })
+      }
+    }
+  })
+
+  test('a partial comment cannot displace a proven re-review or clear a request for changes', () => {
+    const partial = { login: 'cy', state: 'commented', historyComplete: false, activeAt: '2026-08-20T12:00:00Z' }
+    expect(readyForReview(one({ reviewers: [bo, partial], lastPushAt: pushed })).again).toBe('bo')
+    const request = { ...partial, state: 'changes' }
+    expect(readyForReview(one({ reviewers: [bo, request], lastPushAt: pushed })).ready).toBe(false)
+  })
 
   test('new commits after a person’s review: again, naming the latest of them', () => {
-    const ann = { login: 'cy', state: 'changes', reviewedAt: '2026-08-19T10:00:00Z' }
+    const ann = { login: 'cy', state: 'changes', historyComplete: true, reviewedAt: '2026-08-19T10:00:00Z' }
     expect(readyForReview(one({ reviewers: [ann, bo], lastPushAt: pushed }))).toMatchObject({ ready: true, again: 'bo' })
   })
 

@@ -77,3 +77,4 @@ and update its title here. The feature links give the exact steps.
 | --- | --- |
 | [UC-034](../behaviour/copy.feature) | Select ready changes and see why the rest wait |
 | [UC-035](../behaviour/copy.feature) | Select a reviewer's outstanding changes by part of a name |
+| [UC-036](../behaviour/copy.feature) | An earlier comment in partial history cannot establish a re-review |

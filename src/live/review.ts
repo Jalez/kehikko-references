@@ -139,7 +139,11 @@ export function readyForReview(row: ReadyFacts, live?: Live): Readiness {
     .filter((one) => one.at !== null || one.r.state !== 'requested')
     .sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
   const seen = acted.filter((one) => one.at !== null && changedAt !== null && changedAt > one.at)
-  if (seen.length) return { ready: true, why, again: seen[0]!.r.login }
+  // An observed action may have a later successor outside a partial reading.
+  const again = seen.find(({ r }) => r.historyComplete)
+  if (seen.some(({ r }) => !r.historyComplete && r.state === 'changes')) return unknown('review history incomplete')
+  if (again) return { ready: true, why, again: again.r.login }
+  if (seen.length) return unknown('review history incomplete')
   if (acted.some((one) => one.r.state === 'changes')) return no(changes)
   /* Reviewed, and nothing to look at since: still asked for only where the tracker says somebody is. */
   if (acted.length && row.review !== 'required' && !people.some((r) => r.state === 'requested')) return no('reviewed, nothing new since')

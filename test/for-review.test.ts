@@ -77,7 +77,7 @@ describe('ready for review, as they stand now', () => {
     row(`!${n}`, { ...green, title: `change ${n}`, url: `https://g.test/${n}`, authorLogin: 'ann', baseBranch: 'main', lastPushAt: pushed, discussions: { resolved: 0, unresolved: 0 }, reviewers: [{ login: 'bo', state: 'requested' }], ...more })
   const now = collect([
     change(1),
-    change(2, { reviewers: [{ login: 'cy', state: 'commented', reviewedAt: '2026-08-20T10:00:00Z' }] }),
+    change(2, { reviewers: [{ login: 'cy', state: 'commented', historyComplete: true, reviewedAt: '2026-08-20T10:00:00Z' }] }),
     change(3),
     change(4),
     change(5, { baseBranch: undefined }),

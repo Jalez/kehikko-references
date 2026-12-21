@@ -22,7 +22,7 @@ import { runFeature, type Step } from './gherkin.ts'
 const PROJECT = '/Users/somebody/Projects/harbour'
 const URL_OF = (n: string) => `https://gitlab.com/g/p/-/merge_requests/${n}`
 
-interface Change { ref: string; title: string; onTopOf?: string; space?: string; ready?: string; canceled?: boolean }
+interface Change { ref: string; title: string; onTopOf?: string; space?: string; ready?: string; canceled?: boolean; partial?: boolean }
 
 interface World {
   changes: Change[]
@@ -65,6 +65,7 @@ function rowOf(w: World, change: Change): Record<string, unknown> {
     discussions: { resolved: 0, unresolved: 0 },
     ...(change.ready ? { reviewers: [{ login: change.ready, name: 'Simone', state: 'requested', historyComplete: true }] } : { draft: !change.canceled, reviewers: [] }),
     ...(change.canceled ? { pipeline: 'canceled' } : {}),
+    ...(change.partial ? { reviewers: [{ login: change.ready, state: 'commented', activeAt: '2026-08-19T10:00:00Z', historyComplete: false }] } : {}),
     ...stack,
   })
 }
@@ -328,6 +329,13 @@ const steps: Step<World>[] = [
     for (const one of footer(w)) if (one.id === 'copy' || one.id.startsWith('copy-')) expect(row).toContain(one.id)
   }],
   [/^the footer has at most 16 items$/, (w) => expect(footer(w).length).toBeLessThanOrEqual(LIMITS.FOOTER_ITEMS)],
+  [/^the agent reads only an earlier comment on "([^"]+)" from partial reviewer history$/, (w, ref) => {
+    w.changes.find(one => one.ref === ref)!.partial = true
+  }],
+  [/^the agent reports incomplete history for "([^"]+)" and no re-reviews$/, (w, ref) => {
+    expect(w.told).toContain(ref + ' (review history incomplete)')
+    expect(w.told).not.toContain('To review again')
+  }],
   [/^an agent asks for the list for review$/, async (w) => {
     w.told = await listForReview({ project: PROJECT }, DOOR(w))
   }],
