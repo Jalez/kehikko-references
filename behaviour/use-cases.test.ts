@@ -10,12 +10,10 @@ test('each use case maps to one executable scenario or outline and back', () => 
   for (const file of files.filter(name => name.endsWith('.feature'))) {
     expect(files).toContain(file.replace(/\.feature$/, '.test.tsx'))
     const text = readFileSync(new URL(file, import.meta.url), 'utf8')
-    const { scenarios } = scenariosOf(text)
+    const { titles, scenarios } = scenariosOf(text)
     expect(scenarios.length).toBeGreaterThan(0)
-    for (const match of text.matchAll(/^\s*Scenario(?: Outline)?:\s*(.+)$/gm)) {
-      const title = match[1]!
+    for (const title of titles) {
       const id = title.split(' ')[0]!
-      expect(id).toMatch(/^UC-\d{3}$/)
       expect(ids.has(id)).toBe(false)
       ids.add(id)
       const cases = scenarios.filter(s => s.name.startsWith(id + ' '))
@@ -27,4 +25,12 @@ test('each use case maps to one executable scenario or outline and back', () => 
   }
   const rows = docs.split('\n').filter(line => line.startsWith('| [UC-'))
   expect(rows.sort()).toEqual(expected.sort())
+})
+
+test('use case tags must bind to exactly one matching declaration', () => {
+  const scenario = 'Scenario: UC-001 Select references'
+  for (const tags of ['', '@UC-002', '@UC-001 @UC-002', '@UC-001 @UC-001']) {
+    expect(() => scenariosOf(`${tags}\n${scenario}`)).toThrow('matching use case tag')
+  }
+  expect(() => scenariosOf('@UC-001')).toThrow('Unbound use case')
 })

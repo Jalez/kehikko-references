@@ -4,7 +4,9 @@ Run `bun test behaviour` to check the index and execute every scenario. Run
 `TZ=Europe/Helsinki bun test behaviour/recap.test.tsx` to exercise local
 midnight after the spring clock change in a zone ahead of UTC.
 
-Each UC identifies one scenario or outline. Each example runs separately
+Each UC identifies one scenario or outline. Put its tag (for example,
+`@UC-001`) directly above the declaration so Use Cases can find it.
+The title starts with the same ID (`UC-001`). Each example runs separately
 with the same UC and a fresh setup. Keep the ID when editing a scenario
 and update its title here. The feature links give the exact steps.
 
