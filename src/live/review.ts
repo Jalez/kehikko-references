@@ -138,13 +138,16 @@ export function readyForReview(row: ReadyFacts, live?: Live): Readiness {
     .map((r) => ({ r, at: actedAt(r, row) }))
     .filter((one) => one.at !== null || one.r.state !== 'requested')
     .sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
-  const seen = acted.filter((one) => one.at !== null && changedAt !== null && changedAt > one.at)
+  // A later push may only merge the target. Check every request against the source
+  // commit before another reviewer can make this change ready again.
+  const newerCommit = ({ at }: { at: number | null }) => at !== null && changedAt !== null && changedAt > at
+  if (acted.some(one => one.r.state === 'changes' && !newerCommit(one))) return no(changes)
+  const seen = acted.filter(newerCommit)
   // An observed action may have a later successor outside a partial reading.
   const again = seen.find(({ r }) => r.historyComplete)
   if (seen.some(({ r }) => !r.historyComplete && r.state === 'changes')) return unknown('review history incomplete')
   if (again) return { ready: true, why, again: again.r.login }
   if (seen.length) return unknown('review history incomplete')
-  if (acted.some((one) => one.r.state === 'changes')) return no(changes)
   /* Reviewed, and nothing to look at since: still asked for only where the tracker says somebody is. */
   if (acted.length && row.review !== 'required' && !people.some((r) => r.state === 'requested')) return no('reviewed, nothing new since')
   return { ready: true, why }

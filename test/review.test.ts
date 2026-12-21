@@ -127,6 +127,24 @@ describe('first review, or again', () => {
     expect(readyForReview(one({ reviewers: [bo, request], lastPushAt: pushed })).ready).toBe(false)
   })
 
+  test('a change request without a timestamp blocks another reviewer’s proven re-review', () => {
+    const live = { at: 'merges', ...heads, headAt: pushed, changedAt: pushed } as const
+    for (const historyComplete of [false, undefined]) {
+      const cy = { login: 'cy', state: 'changes', historyComplete }
+      const change = one({ reviewers: [bo, cy], lastPushAt: pushed, discussions: { resolved: 0, unresolved: 0 } })
+      const held = { ready: false, why: 'waiting on its author: changes requested' }
+      expect(readyForReview(change)).toEqual(held)
+      expect(readyForReview(change, live)).toEqual(held)
+    }
+  })
+
+  test('a target merge cannot clear a change request after the last source commit', () => {
+    const cy = { login: 'cy', state: 'changes', historyComplete: false, activeAt: '2026-08-20T14:00:00Z' }
+    const change = one({ reviewers: [bo, cy], lastPushAt: pushed, discussions: { resolved: 0, unresolved: 0 } })
+    const live = { at: 'merges', ...heads, headAt: pushed, changedAt: '2026-08-20T12:00:00Z' } as const
+    expect(readyForReview(change, live)).toEqual({ ready: false, why: 'waiting on its author: changes requested' })
+  })
+
   test('new commits after a person’s review: again, naming the latest of them', () => {
     const ann = { login: 'cy', state: 'changes', historyComplete: true, reviewedAt: '2026-08-19T10:00:00Z' }
     expect(readyForReview(one({ reviewers: [ann, bo], lastPushAt: pushed }))).toMatchObject({ ready: true, again: 'bo' })
