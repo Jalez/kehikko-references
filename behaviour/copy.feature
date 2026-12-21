@@ -11,14 +11,14 @@ Feature: One copy, with a checklist of what it takes
     And "!2" is ready for review, with "@ana" as its suggested reviewer
     And Issues & PRs is open in a kehikko whose footer the host draws
 
-  Scenario: The ⋯ menu holds the checklist and one Copy
+  Scenario: UC-010 The ⋯ menu holds the checklist and one Copy
     Given I have selected "!1"
     Then the footer offers the ticks "Only the selected", "Only ready for review", "By space", "Titles and links", "Stack tree" and "Suggested reviewer"
     And the ticks are under the headings "Include", "Group" and "Each line"
     And the footer has one copy button, "Copy"
     And no footer item is called "Copy ids", "Copy list" or "With stack"
 
-  Scenario: Copy, as it was: the selected references with links and titles
+  Scenario: UC-011 Copy, as it was: the selected references with links and titles
     Given I have selected "!1" and "!2"
     When I press Copy in the footer
     Then the clipboard holds
@@ -28,13 +28,13 @@ Feature: One copy, with a checklist of what it takes
       """
     And the footer says "Copied 2"
 
-  Scenario: Copy ids, as it was: untick "Titles and links"
+  Scenario: UC-012 Copy ids, as it was: untick "Titles and links"
     Given I have selected "!1" and "!2"
     When I untick "Titles and links" in the footer
     And I press Copy in the footer
     Then the clipboard holds "!1 !2"
 
-  Scenario: Copy with stack, as it was: tick "Stack tree"
+  Scenario: UC-013 Copy with stack, as it was: tick "Stack tree"
     Given I have selected "!3"
     When I tick "Stack tree" in the footer
     And I press Copy in the footer
@@ -45,7 +45,7 @@ Feature: One copy, with a checklist of what it takes
       └─ [!3](https://gitlab.com/g/p/-/merge_requests/3) Stacked on two
       """
 
-  Scenario: Copy ids with stack, as it was: untick "Titles and links", tick "Stack tree"
+  Scenario: UC-014 Copy ids with stack, as it was: untick "Titles and links", tick "Stack tree"
     Given I have selected "!3"
     When I untick "Titles and links" in the footer
     And I tick "Stack tree" in the footer
@@ -57,7 +57,7 @@ Feature: One copy, with a checklist of what it takes
       Stack, bottom first: !2 → !3
       """
 
-  Scenario: Copy list, as it was: the selection by space
+  Scenario: UC-015 Copy list, as it was: the selection by space
     Given I have selected "!1" and "!2"
     When I tick "By space" in the footer
     And I press Copy in the footer
@@ -72,7 +72,7 @@ Feature: One copy, with a checklist of what it takes
       - [!2](https://gitlab.com/g/p/-/merge_requests/2) Add the store
       """
 
-  Scenario: Copy list of everything shown, as it was: untick "Only the selected", tick "By space"
+  Scenario: UC-016 Copy list of everything shown, as it was: untick "Only the selected", tick "By space"
     Given I have selected "!1"
     When I untick "Only the selected" in the footer
     And I tick "By space" in the footer
@@ -89,7 +89,7 @@ Feature: One copy, with a checklist of what it takes
       - [!3](https://gitlab.com/g/p/-/merge_requests/3) Stacked on two
       """
 
-  Scenario: Copy ready for review, as it was: ready only, by space, with reviewers
+  Scenario: UC-017 Copy ready for review, as it was: ready only, by space, with reviewers
     When I tick "Only ready for review" in the footer
     And I tick "By space" in the footer
     And I tick "Suggested reviewer" in the footer
@@ -101,7 +101,7 @@ Feature: One copy, with a checklist of what it takes
       - [!2](https://gitlab.com/g/p/-/merge_requests/2) Add the store (suggested: @ana)
       """
 
-  Scenario: With nothing selected there is no "Only the selected", and Copy takes what is shown
+  Scenario: UC-018 With nothing selected there is no "Only the selected", and Copy takes what is shown
     Then the footer offers the ticks "Only ready for review", "By space", "Titles and links", "Stack tree" and "Suggested reviewer"
     When I press Copy in the footer
     Then the clipboard holds
@@ -111,7 +111,7 @@ Feature: One copy, with a checklist of what it takes
       [!3](https://gitlab.com/g/p/-/merge_requests/3) Stacked on two
       """
 
-  Scenario: The ticks are kept for the container
+  Scenario: UC-019 The ticks are kept for the container
     When I tick "By space" in the footer
     And I untick "Titles and links" in the footer
     Then the container keeps the ticks
@@ -119,7 +119,7 @@ Feature: One copy, with a checklist of what it takes
     Then "By space" is ticked in the footer
     And "Titles and links" is not ticked in the footer
 
-  Scenario: Where the page draws its own bar, the same checklist is one keyboard menu
+  Scenario: UC-020 Where the page draws its own bar, the same checklist is one keyboard menu
     Given the host does not draw the footer
     And I have selected "!1" and "!2"
     When I open the Copy menu with the keyboard
@@ -137,7 +137,7 @@ Feature: One copy, with a checklist of what it takes
       - [!2](https://gitlab.com/g/p/-/merge_requests/2) Add the store
       """
 
-  Scenario Outline: The checklist and Copy are in the footer's ⋯ at <width> pixels
+  Scenario Outline: UC-021 The checklist and Copy are in the footer's ⋯ at <width> pixels
     Given I have selected "!1"
     When the footer is <width> pixels wide
     Then every tick and Copy is in the footer's ⋯ menu, the ticks before Copy
@@ -150,11 +150,11 @@ Feature: One copy, with a checklist of what it takes
       | 280   |
       | 200   |
 
-  Scenario: A host before the ⋯ mark puts the checklist and Copy in its row at 380 pixels
+  Scenario: UC-022 A host before the ⋯ mark puts the checklist and Copy in its row at 380 pixels
     Given I have selected "!1"
     When a host before protocol 2.207.0 lays the footer out at 380 pixels
     Then every tick and Copy is in the footer's row
 
-  Scenario: An agent's list for review is the same copy
+  Scenario: UC-023 An agent's list for review is the same copy
     When an agent asks for the list for review
     Then the agent's list is what Copy makes with "Only ready for review", "By space", "Titles and links" and "Suggested reviewer" ticked
