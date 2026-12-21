@@ -254,7 +254,6 @@ const steps: Step<World>[] = [
   }],
   [/^I (tick|untick) "([^"]+)" in the footer$/, (w, how, label) => setTick(w, label, how === 'tick')],
   [/^the clipboard holds "([^"]+)"$/, (w, text) => expect(w.texts).toEqual([text])],
-  [/^the clipboard holds$/, () => {}],
   [/^the footer says "([^"]+)"$/, (w, text) => {
     const said = footer(w).flatMap((one) => [('text' in one ? one.text : ''), ('result' in one ? one.result ?? '' : '')])
     expect(said).toContain(text)

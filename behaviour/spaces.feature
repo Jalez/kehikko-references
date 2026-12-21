@@ -10,24 +10,24 @@ Feature: Issues and changes by space
     And "#99" is in no space
     And Issues & PRs is open in a kehikko
 
-  Scenario: The Space column shows the whole path, at any depth
+  Scenario: UC-024 The Space column shows the whole path, at any depth
     When the list is 1200 px wide
     Then the row "#12" says its space is "… › Payments"
     And the row "#12" tells "In Store › Checkout › Payments" on hover
     And the row "#7" says its space is "Store"
 
-  Scenario: Sort by Space puts the list in the tree's order, with no space last
+  Scenario: UC-025 Sort by Space puts the list in the tree's order, with no space last
     When I choose "Space" under Sort by
     Then the rows are "#7", "#12", "!40", "#99" in that order
 
-  Scenario: Group by space draws a heading per space, with no space last
+  Scenario: UC-026 Group by space draws a heading per space, with no space last
     When the list is 1200 px wide
     And I turn on "Group by space"
     Then the headings are "Store", "Store › Checkout › Payments", "Cache", "Not in any space" in that order
     And under the heading "Cache" is "!40"
     And under the heading "Not in any space" is "#99"
 
-  Scenario Outline: Where the Space column drops, the headings still say the space
+  Scenario Outline: UC-027 Where the Space column drops, the headings still say the space
     When the list is <width> px wide
     And I turn on "Group by space"
     Then no row has a Space column
@@ -39,7 +39,7 @@ Feature: Issues and changes by space
       | 280   | Store › Checkout › Payments |
       | 200   | Store › … › Payments        |
 
-  Scenario: The choice is kept for the container
+  Scenario: UC-028 The choice is kept for the container
     When I choose "Space" under Sort by
     And I turn on "Group by space"
     And the container is opened again with what it kept
@@ -47,6 +47,6 @@ Feature: Issues and changes by space
     And "Group by space" is on
     And the headings are "Store", "Store › Checkout › Payments", "Cache", "Not in any space" in that order
 
-  Scenario: The copy by space has the same headings as the list
+  Scenario: UC-029 The copy by space has the same headings as the list
     When I tick "By space" in the Copy menu and copy
     Then the copy has the headings "Store", "Store › Checkout › Payments", "Cache", "Not in any space" in that order

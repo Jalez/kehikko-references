@@ -2281,3 +2281,48 @@ describe('move or stop tracking many references in one press', () => {
     expect(document.querySelector('[data-batch-undo]')).toBeNull()
   })
 })
+
+test('Recap requests history only on press, drills down and preserves the filtered selection', async () => {
+  const door = stubDoor({ [PROJECT]: answered(8) })
+  door.also['tracker.merges'] = params => ({
+    ok: true, data: { ...params, sources: [{
+      tracker: 'github', host: 'github.com', repo: 'example/repo', complete: true, error: null,
+      rows: [row('gh#31', { kind: 'change', state: 'merged', title: 'A merged PR', url: 'https://github.com/example/repo/pull/31',
+        mergedAt: new Date(Date.parse(String(params.until)) - 86400000).toISOString() })],
+    }] },
+  })
+  const host = stubHost(door)
+  render(<App />)
+  act(() => host.greet(PROJECT, null, ['gh#4'], { hide: ['issue:open'] }))
+  await settle()
+  expect(host.calls('tracker.merges')).toEqual([])
+  expect(host.said.findLast(m => m.type === MESSAGE.HEADER)).toMatchObject({
+    items: expect.arrayContaining([expect.objectContaining({ id: 'recap', label: 'Recap', surface: 'fullscreen' })]),
+  })
+  const before = document.querySelector<HTMLButtonElement>('li[data-ref="gh#4"] button:not([role="checkbox"])')!
+  before.focus()
+  const open = async () => {
+    act(() => host.post({ type: MESSAGE.PRESS, protocol: PROTOCOL, id: 'p-recap', item: 'recap' }))
+    await settle()
+    return screen.getByRole('dialog', { name: 'Merge recap' })
+  }
+  const dialog = await open()
+  expect(dialog.textContent).toContain('+1 this period')
+  for (const n of [7, 14, 30]) {
+    fireEvent.click(screen.getByText(n + ' days'))
+    expect(dialog.querySelectorAll('time')).toHaveLength(n)
+  }
+  fireEvent.click(dialog.querySelector('button[aria-label$=", 1 merge"]')!)
+  expect(screen.getByText('A merged PR').getAttribute('href')).toBe('https://github.com/example/repo/pull/31')
+  expect(host.calls('tracker.merges')).toHaveLength(1)
+  fireEvent.click(screen.getByText('Close'))
+  expect(document.activeElement).toBe(before)
+  door.also['tracker.merges'] = () => ({ ok: false, reason: 'unknown-method', error: 'Unsupported' })
+  const fallback = await open()
+  expect(fallback.textContent).toContain('Incomplete history')
+  expect(fallback.textContent).not.toContain('0 merged')
+  fireEvent(fallback, new Event('cancel', { cancelable: true }))
+  expect(document.querySelector('dialog')).toBeNull()
+  expect(ticked()).toEqual(['gh#4'])
+  expect(document.body.textContent).toContain('2 of 8 shown')
+})

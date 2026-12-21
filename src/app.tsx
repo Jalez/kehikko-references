@@ -3,6 +3,7 @@ import type { TrackerSource } from 'kehikot-module-protocol'
 import { probeServer } from 'kehikot-module-protocol/client'
 import { Cover, coverFor, useServerStanding } from 'kehikot-module-protocol/client/react'
 
+import { Recap } from '@/view/recap.tsx'
 import { ID } from '../manifest.ts'
 import { collect } from '@/live/collect.ts'
 import { copiedSaid, copyPayloadLater, selectedInOrder, urlsOf, type Copied } from '@/live/copy.ts'
@@ -153,6 +154,8 @@ export function App() {
    */
   const walk = useRef<GotoHandler>(() => {})
   const onGoto = useCallback<GotoHandler>((message, answer) => walk.current(message, answer), [])
+  const [recapProject, showRecap] = useState<string | null>(null)
+
   /* A press on the footer the host draws, reached through a ref for the same reason as `walk`:
      what it acts on (the selection, the copy) is defined below the bridge. */
   const footerPress = useRef<(item: string, value: unknown, carried?: 'copy' | 'open') => Promise<string | void> | string>(
@@ -191,11 +194,17 @@ export function App() {
     readEpics,
     goToEpic,
     askDetail,
+    mergeHistory,
     inboxAct,
     ready,
     loading,
   } = useKehikot(ID, onGoto, ({ item, value, place, carried }) => {
     if (place === 'footer') return footerPress.current(item, value, carried)
+    if (item === 'recap') {
+      if (sight.at !== 'read') return 'Wait for the project reading.'
+      showRecap(sight.project)
+      return
+    }
     const group = groupPressed(item, value)
     if (group !== null) return void setGrouped(group)
     const asked = orderPressed(item, value)
@@ -316,7 +325,11 @@ export function App() {
    * also the one thing written back to be remembered.
    */
   useEffect(() => {
-    header([orderItem(ordering), groupItem(grouped)])
+    header([
+      orderItem(ordering),
+      groupItem(grouped),
+      { kind: 'run', id: 'recap', label: 'Recap', pinned: true, surface: 'fullscreen' },
+    ])
   }, [ordering, grouped, header])
 
   /**
@@ -1054,6 +1067,9 @@ export function App() {
      read that outlasts the host's wait shows `Asking`. Never gated on `visible`. */
   const waiting =
     sight.at === 'read' && rows.length === 0 && !sight.trouble && sight.reading.at === null && (sight.reading.refreshing || busy)
+  useEffect(() => {
+    if (recapProject !== projectPath) showRecap(null)
+  }, [projectPath, recapProject])
   const drawn = drawnOf(cover, sight, waiting)
   /* While another project's references are read, the host's cover in this module's words (2.84.0). */
   useEffect(() => {
@@ -1079,12 +1095,14 @@ export function App() {
   if (sight.at === 'trouble') return <Troubled project={sight.project} trouble={sight.trouble} again={again} />
 
   const held = sight.reading
+  const recapDialog = recapProject === sight.project &&
+    <Recap project={sight.project} held={held} load={mergeHistory} close={() => showRecap(null)} />
   if (rows.length === 0 && !sight.trouble) {
     /* Nothing read yet and a read under way is a wait, not an empty tracker:
        the host answered at once with what it had, which was nothing, and the
        context says when the read lands. */
     if (waiting) return <Asking project={sight.project} />
-    return <NothingFound project={sight.project} reading={held} />
+    return <><NothingFound project={sight.project} reading={held} />{recapDialog}</>
   }
 
   return (
@@ -1099,6 +1117,7 @@ export function App() {
     <StackChoice.Provider value={copyChoice.stack}>
     <ReadingUrls.Provider value={readingUrls}>
     <div data-kehikot-page ref={frame} className="@container/frame flex h-full flex-col">
+      {recapDialog}
       {/*
         A source that could not be read, over the rows it gave before.
 
