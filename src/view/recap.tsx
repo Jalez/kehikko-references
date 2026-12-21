@@ -14,8 +14,7 @@ interface Props {
   close: () => void
 }
 
-export function Recap({ project, held: fallback, load, close }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null)
+function useMergeHistory(load: Props['load'], fallback: Held) {
   const [now] = useState(() => new Date())
   const [result, setResult] = useState<Held | null>()
   useEffect(() => {
@@ -31,14 +30,11 @@ export function Recap({ project, held: fallback, load, close }: Props) {
   const omitted = result ? fallback.sources.filter(s => !result.sources.some(r =>
     r.tracker === s.tracker && repository(r).toLowerCase() === repository(s).toLowerCase())) : []
   const verified = !!result && !omitted.length
-  const [range, setRange] = useState<RangeDays>(7)
-  const [picked, pick] = useState('')
-  const { current, previous, repos, complete, uncertain } = useMemo(() => recap(held, now, range, verified), [held, now, range, verified])
-  const day = current.days.find(d => d.key === picked) ?? current.days.at(-1)!
-  const peak = Math.max(1, ...current.days.map(d => d.rows.length))
-  const count = (n: number) => complete ? String(n) : n ? n + '+' : '—'
-  const difference = current.total - previous.total
+  return { now, held, result, omitted, verified }
+}
 
+function useRecapDialog(range: RangeDays) {
+  const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const element = dialog.current!
     const before = document.activeElement
@@ -53,6 +49,20 @@ export function Recap({ project, held: fallback, load, close }: Props) {
     dialog.current?.querySelector('[aria-controls="recap-changes"][aria-pressed="true"]')
       ?.scrollIntoView?.({ block: 'nearest' })
   }, [range])
+
+  return dialog
+}
+
+export function Recap({ project, held: fallback, load, close }: Props) {
+  const { now, held, result, omitted, verified } = useMergeHistory(load, fallback)
+  const [range, setRange] = useState<RangeDays>(7)
+  const dialog = useRecapDialog(range)
+  const [picked, pick] = useState('')
+  const { current, previous, repos, complete, uncertain } = useMemo(() => recap(held, now, range, verified), [held, now, range, verified])
+  const day = current.days.find(d => d.key === picked) ?? current.days.at(-1)!
+  const peak = Math.max(1, ...current.days.map(d => d.rows.length))
+  const count = (n: number) => complete ? String(n) : n ? n + '+' : '—'
+  const difference = current.total - previous.total
 
   return <dialog ref={dialog} aria-labelledby="recap-heading" onCancel={close}
     className="m-auto w-[min(96vw,64rem)] max-w-full max-h-[94dvh] rounded-xl border bg-background text-foreground shadow-xl backdrop:bg-black/50">
