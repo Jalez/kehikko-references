@@ -164,7 +164,7 @@ export interface Left {
 export interface Built {
   payload: Payload
   rows: CopyRow[]
-  /** Ready by the reading, blocked as they stand now. */
+  /** Blocked in the reading or by the live check. */
   blocked: Left[]
   /** Could not be told: not checked, or pushed to since the reading. */
   unsure: Left[]
@@ -178,12 +178,17 @@ export interface CopyAsks extends CopyContext {
 
 /** The ready ones of `rows` as they stand now: those ready (marked when reviewed before), and the rest with why. */
 async function standing(rows: readonly Reference[], reader: LiveReader | null): Promise<{ blocked: Left[]; unsure: Left[]; ready: CopyRow[] }> {
-  const candidates = rows.filter((row) => row.kind === 'change' && row.state === 'open' && readyForReview(row).ready)
+  const blocked: Left[] = []
+  const unsure: Left[] = []
+  const candidates = rows.filter(row => {
+    if (row.kind !== 'change' || row.state !== 'open') return false
+    const said = readyForReview(row)
+    if (!said.ready) (said.unknown ? unsure : blocked).push({ ref: forgeRef(row), why: said.why })
+    return said.ready
+  })
   const asks = candidates.slice(0, LIVE_MOST).flatMap((row) => liveAsk(row) ?? [])
   const live: ReadonlyMap<string, Live> = reader && asks.length ? await reader(asks).catch(() => new Map()) : new Map()
   const ready: CopyRow[] = []
-  const blocked: Left[] = []
-  const unsure: Left[] = []
   candidates.forEach((row, i) => {
     const missing = i >= LIVE_MOST ? `only ${LIVE_MOST} are checked at once` : row.forge ? 'not checked' : 'its target branch is not known'
     const said = readyForReview(row, live.get(row.ref) ?? { at: 'unknown', why: missing })

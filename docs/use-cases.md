@@ -70,3 +70,10 @@ and update its title here. The feature links give the exact steps.
 | [UC-031](../behaviour/recap.feature) | Incomplete history leaves empty days unknown |
 | [UC-032](../behaviour/recap.feature) | Known merges in incomplete history are a lower bound |
 | [UC-033](../behaviour/recap.feature) | Local midnight separates yesterday's merges from today's |
+
+## Review lists
+
+| UC | Scenario |
+| --- | --- |
+| [UC-034](../behaviour/copy.feature) | Select ready changes and see why the rest wait |
+| [UC-035](../behaviour/copy.feature) | Select a reviewer's outstanding changes by part of a name |

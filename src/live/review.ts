@@ -10,7 +10,7 @@ import type { Reference } from './reference.ts'
  *
  * An open change that needs a person to look at it now. Every blocker is asked first, and none is
  * overridden by a label that says it is ready (#89): a draft; a label saying it waits on its author;
- * approved; changes requested and nothing new since; CI failed or canceled; an unresolved thread; a
+ * approved; changes requested and nothing new since; CI not passed on this head; a required rebase; an unresolved thread; a
  * review with nothing new to look at and nobody still asked. Then, where it was checked (`Live`,
  * `live-check.ts`): a conflict with its target.
  *
@@ -71,7 +71,7 @@ export interface Readiness {
 
 export type ReadyFacts = Pick<
   Reference,
-  'kind' | 'state' | 'draft' | 'labels' | 'reviewers' | 'lastActivity' | 'lastPushAt' | 'discussions' | 'pipeline' | 'review' | 'author' | 'forge'
+  'kind' | 'state' | 'draft' | 'labels' | 'reviewers' | 'lastActivity' | 'lastPushAt' | 'discussions' | 'pipeline' | 'review' | 'author' | 'forge' | 'headSha' | 'baseSha' | 'pipelineSha' | 'conflicts' | 'needsRebase'
 >
 
 const time = (at: string | undefined): number | null => {
@@ -83,7 +83,7 @@ const time = (at: string | undefined): number | null => {
 const SKEW_MS = 5 * 60_000
 
 /** When a reviewer last did something on it, as far as the reading says; null when they did nothing or it has no time. */
-function actedAt(r: ReviewerSignals, row: ReadyFacts): number | null {
+export function actedAt(r: ReviewerSignals, row: ReadyFacts): number | null {
   const last = row.lastActivity
   const theirs = last && bare(last.login) === bare(r.login) && (last.kind === 'comment' || last.kind === 'review') ? time(last.at) : null
   const all = [time(r.reviewedAt), time(r.activeAt), theirs].filter((at): at is number => at !== null)
@@ -107,12 +107,21 @@ export function readyForReview(row: ReadyFacts, live?: Live): Readiness {
   if (words.includes('changes') || (!words.length && row.review === 'changes-requested')) return no(changes)
   if (row.pipeline?.state === 'failed') return no('waiting on its author: its pipeline failed')
   if (row.pipeline?.state === 'canceled') return no('its pipeline was canceled')
+  if (row.conflicts) return no('the tracker reports conflicts')
+  if (row.needsRebase) return no('the tracker requires a rebase')
   const open = row.discussions?.unresolved ?? 0
   if (open > 0) return no(`waiting on its author: ${open} unresolved ${open === 1 ? 'thread' : 'threads'}`)
 
+  const unknown = (why: string): Readiness => ({ ready: false, unknown: true, why })
+  if (!row.pipeline) return unknown('no pipeline result')
+  if (row.pipeline.state !== 'success') return no('pipeline is ' + row.pipeline.state)
+  if (!row.headSha || !row.baseSha || row.pipelineSha !== row.headSha) return unknown('pipeline not verified for the current revisions')
+  if (row.needsRebase !== false) return unknown('rebase status unknown')
+  if (row.conflicts !== false) return unknown('conflict status unknown')
   if (live) {
     if (live.at === 'unknown') return { ready: false, unknown: true, why: live.why }
     if (live.at === 'conflicts') return no(`waiting on its author: conflicts with ${row.forge?.base ?? 'its target'}`)
+    if (live.headSha !== row.headSha || live.baseSha !== row.baseSha) return unknown('source or target changed or could not be verified')
     /* Absent is "not read", never "none": the host leaves them out when it could not read them all. */
     if (!row.reviewers) return { ready: false, unknown: true, why: 'its reviews were not read' }
     if (!row.discussions) return { ready: false, unknown: true, why: 'not all of its threads were read' }
@@ -169,7 +178,7 @@ const bare = (login: string) => login.replace(/^@/, '').toLowerCase()
 /** Automated accounts by how they are named: GitHub's `[bot]`, GitLab's access-token bots, and reviewers that are programs. */
 const isBot = (login: string) => /\[bot\]$|^bot$|[-_]bot$|^ghost$|^(?:project|group)_\d+_bot|^(?:copilot|coderabbit|dependabot|renovate|github-actions)/i.test(bare(login))
 /** Whether a login is a person other than the author. The last activity says of its actor whether it is a bot (protocol 2.111.0). */
-function isPerson(login: string, row: Pick<Reference, 'author' | 'lastActivity'>): boolean {
+export function isPerson(login: string, row: Pick<Reference, 'author' | 'lastActivity'>): boolean {
   const last = row.lastActivity
   return !isBot(login) && !(last?.bot && bare(last.login) === bare(login)) && bare(login) !== (row.author ? bare(row.author) : null)
 }

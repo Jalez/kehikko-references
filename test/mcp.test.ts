@@ -1,9 +1,10 @@
+import { green, heads } from './fixtures.ts'
 import { beforeEach, describe, expect, test } from 'bun:test'
 
 import { manifestSchema } from 'kehikot-module-protocol'
 
 import { MANIFEST } from '../manifest.ts'
-import { TOOL, forgetKept, listForReview, mcp, type DoorDeps } from '../server/mcp.ts'
+import { TOOL, forgetKept, listForReview, selectReferences, mcp, type DoorDeps } from '../server/mcp.ts'
 import { readOwners, inside } from '../server/owners.ts'
 import type { Live } from '@/live/live-check.ts'
 import { row } from './fixtures.ts'
@@ -11,7 +12,7 @@ import { row } from './fixtures.ts'
 /** Jalez/kehikko#880: `list_for_review`, the agent's way to the same list the page copies. */
 
 const PUSHED = '2026-08-20T10:00:00Z'
-const NOW = { baseBranch: 'main', lastPushAt: PUSHED, reviewers: [], discussions: { resolved: 0, unresolved: 0 } }
+const NOW = { ...green, baseBranch: 'main', lastPushAt: PUSHED, reviewers: [], discussions: { resolved: 0, unresolved: 0 } }
 const ROWS = [
   row('!4916', { title: 'fix(tools): add an offered tool', url: 'https://g.test/4916', authorLogin: 'ann', myRoles: ['author'], ...NOW, reviewers: [{ login: 'bo', state: 'requested' }] }),
   row('!5723', { title: 'feat(shared): a tool package', url: 'https://g.test/5723', authorLogin: 'ann', myRoles: [], ...NOW }),
@@ -34,7 +35,7 @@ function deps(): DoorDeps & { asked: { method: string; params: Record<string, un
       return { ok: true, data: {} }
     },
     owners: async () => ({ owners: [], committers: [{ login: 'gil', count: 3 }] }),
-    live: async (_project, asks) => new Map(asks.map((one): [string, Live] => [one.ref, { at: one.ref === '!5800' ? 'conflicts' : 'merges', headAt: PUSHED, changedAt: PUSHED }])),
+    live: async (_project, asks) => new Map(asks.map((one): [string, Live] => [one.ref, { at: one.ref === '!5800' ? 'conflicts' : 'merges', ...heads, headAt: PUSHED, changedAt: PUSHED }])),
     publish: () => 0,
   }
 }
@@ -47,10 +48,10 @@ describe('list_for_review', () => {
     const text = await listForReview({ project: '/p/x' }, d)
     expect(text).toContain('### Tool & Skill Catalog\n\n- [!4916](https://g.test/4916) fix(tools): add an offered tool (suggested: @bo)')
     expect(text).toContain('- [!5723](https://g.test/5723) feat(shared): a tool package (suggested: @gil)')
-    expect(text).not.toContain('!4798')
+    expect(text).toContain('!4798 (draft)')
     expect(text).toContain('2 changes, ready for review')
     expect(text).not.toContain('[!5800]')
-    expect(text).toContain('Left out, blocked as they stand now: !5800 (waiting on its author: conflicts with main).')
+    expect(text).toContain('Left out, blocked as they stand now: !4798 (draft), !5800 (waiting on its author: conflicts with main).')
     expect(text).toContain('Cost: the host\'s stored reading; a detail read of 1 change; 1 local CODEOWNERS and git log read.')
     /* One reading, the spaces, and ONE detail question for the one change the summary named nobody for. */
     expect(d.asked.filter((a) => a.method === 'tracker.get')).toHaveLength(2)
@@ -120,5 +121,83 @@ describe('reading the project’s folder', () => {
     expect(got).toEqual({ owners: [{ login: '@team/ts', path: 'src/a.ts' }], committers: [{ login: 'bo', count: 1 }] })
     expect(ran.at(-1)).toBe('src/a.ts')
     expect(ran).not.toContain('../x')
+  })
+})
+
+describe('review lists and direct selection', () => {
+  const reading = (items: Record<string, unknown>[]) => {
+    const d = deps()
+    const picks: string[][] = []
+    const ask = d.ask
+    d.ask = (method, params, project) => method === 'tracker.get' ?
+      Promise.resolve({ ok: true, data: { rows: items, missing: [] } }) : ask(method, params, project)
+    d.publish = (_, pick) => picks.push(pick.refs)
+    return { d, picks }
+  }
+  const project = '/p/x'
+  const person = { login: 's1', name: 'Simone Jones', state: 'requested', historyComplete: true }
+  const other = { ...person, login: 's2', name: 'Simone Lee' }
+  const final = 'Waiting for final approval'
+  const change = (n: number, more: Record<string, unknown>) => row('!' + n, { ...NOW, reviewers: [person], ...more })
+
+  test('a name collision prompts even across workflow labels, then selects the named account only', async () => {
+    const { d, picks } = reading([change(1, { labels: [final] }), change(2, { reviewers: [other] }), change(3, {})])
+    const review = { reviewer: 'sImO', label: final }
+    const answer = await selectReferences({ project, review }, d)
+    expect(answer).toContain('Which reviewer?')
+    expect(answer).toContain('Simone Jones · gitlab.com/@s1')
+    expect(answer).toContain('Simone Lee · gitlab.com/@s2')
+    expect(picks).toEqual([])
+    expect(await selectReferences({ project, review: { ...review, reviewer: 'gitlab.com/@s1' } }, d)).toContain('not reviewed yet')
+    expect(picks).toEqual([['!1']])
+    await selectReferences({ project, review: { label: final.toLowerCase() } }, d)
+    expect(picks).toEqual([['!1'], ['!1']])
+    await selectReferences({ project, review: { reviewer: 'no such user' } }, d)
+    expect(picks).toHaveLength(2)
+  })
+
+  test('last note or approval wins, new commits and replies count independently, missing history stays unknown', async () => {
+    const before = '2026-08-19T10:00:00Z'
+    const after = '2026-08-21T10:00:00Z'
+    const acted = { ...person, state: 'approved', reviewedAt: before }
+    const { d, picks } = reading([
+      change(1, { reviewers: [acted] }),
+      change(2, { reviewers: [{ ...acted, activeAt: PUSHED, lastReplyAt: after }] }),
+      change(3, { reviewers: [{ ...acted, activeAt: after, lastReplyAt: PUSHED }] }),
+      change(4, { reviewers: [{ ...person, historyComplete: false }] }),
+      change(5, { reviewers: [{ ...acted, reviewedAt: after, activeAt: before }] }),
+    ])
+    const answer = await selectReferences({ project, review: { reviewer: '@s1' } }, d)
+    expect(picks).toEqual([['!1', '!2']])
+    expect(answer).toContain('new commits')
+    expect(answer).toContain('reply from someone else')
+    expect(answer).toContain('!4 (review history incomplete)')
+  })
+
+  test('the same login on two hosts needs a choice and the selection limit applies to review results', async () => {
+    const { d, picks } = reading([change(1, {}), change(2, { host: 'another.test' })])
+    const review = { reviewer: '@s1' }
+    expect(await selectReferences({ project, review }, d)).toContain('Which reviewer?')
+    expect(picks).toEqual([])
+    await selectReferences({ project, review: { reviewer: 'another.test/@s1' } }, d)
+    expect(picks).toEqual([['!2']])
+    const many = reading(Array.from({ length: 33 }, (_, i) => change(i + 1, {})))
+    await expect(selectReferences({ project, review }, many.d)).rejects.toThrow('At most 32')
+    expect(many.picks).toEqual([])
+  })
+
+  test('held rows are explained and a green run on a different revision never selects', async () => {
+    const { d, picks } = reading([
+      change(1, { pipeline: 'canceled' }), change(2, { pipeline: 'running' }), change(3, { needsRebase: true }),
+      change(4, { conflicts: true }), change(5, { pipelineSha: 'c'.repeat(40) }), change(6, { baseSha: 'c'.repeat(40) }),
+      change(7, { headSha: undefined, pipelineSha: undefined }), change(8, { baseSha: undefined }),
+      change(9, { needsRebase: undefined }), change(10, { pipeline: undefined }),
+    ])
+    const answer = await selectReferences({ project, review: {} }, d)
+    for (const reason of ['canceled', 'running', 'requires a rebase', 'reports conflicts', 'source or target changed', 'rebase status unknown', 'no pipeline result']) {
+      expect(answer).toContain(reason)
+    }
+    expect(answer.match(/pipeline not verified/g)).toHaveLength(3)
+    expect(picks).toEqual([])
   })
 })

@@ -763,8 +763,8 @@ describe('the order lives in the View menu, not on a row of its own', () => {
 
   test('draws no sort buttons and no heading row of columns', async () => {
     await open()
-    /* The one button there is "Select all" (#792), which orders nothing. */
-    expect(document.querySelectorAll('[data-heading] button:not([role="checkbox"]):not([data-select-all]):not([data-copy-trigger]):not([data-shown-menu])')).toHaveLength(0)
+    /* Exclude footer actions, which do not change the order. */
+    expect(document.querySelectorAll('[data-heading] button:not([role="checkbox"]):not([data-select-all]):not([data-copy-trigger]):not([data-shown-menu]):not([data-review-lists])')).toHaveLength(0)
   })
 
   test('a press re-sorts the list, is answered, and the header declares the new value', async () => {

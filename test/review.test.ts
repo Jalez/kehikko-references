@@ -1,3 +1,4 @@
+import { green, heads } from './fixtures.ts'
 import { describe, expect, test } from 'bun:test'
 
 import { collect } from '@/live/collect.ts'
@@ -6,7 +7,7 @@ import { row } from './fixtures.ts'
 
 /** Jalez/kehikko#880: ready for review, the draft filter, and a suggested reviewer. */
 
-const one = (more: Record<string, unknown>) => collect([row('!7', { authorLogin: 'ann', author: 'Ann', ...more })])[0]!
+const one = (more: Record<string, unknown>) => collect([row('!7', { ...green, authorLogin: 'ann', author: 'Ann', ...more })])[0]!
 
 describe('ready for review', () => {
   test('an open change, not a draft, nobody waiting on its author, is ready', () => {
@@ -70,15 +71,15 @@ describe('ready for review', () => {
     }
   })
 
-  test('a label saying it is ready, or needs review, is the tracker’s yes', () => {
-    expect(readyForReview(one({ labels: ['needs-review'], pipeline: 'running' }))).toEqual({ ready: true, why: 'labelled needs-review' })
+  test('a review label cannot override pending CI', () => {
+    expect(readyForReview(one({ labels: ['needs-review'], pipeline: 'running' }))).toEqual({ ready: false, why: 'pipeline is running' })
     expect(readyForReview(one({ labels: ['workflow::ready for review'] })).why).toBe('labelled workflow::ready for review')
   })
 })
 
 describe('as it stands now', () => {
   const pushed = '2026-08-21T10:00:00Z'
-  const merges = { at: 'merges', headAt: pushed, changedAt: pushed } as const
+  const merges = { at: 'merges', ...heads, headAt: pushed, changedAt: pushed } as const
   const now = (more: Record<string, unknown> = {}) => one({ lastPushAt: pushed, baseBranch: 'main', reviewers: [], discussions: { resolved: 0, unresolved: 0 }, ...more })
 
   test('merging, it is ready; in conflict, it waits on its author', () => {
@@ -88,7 +89,7 @@ describe('as it stands now', () => {
 
   test('not checked, or pushed to since the reading: not known, never ready', () => {
     expect(readyForReview(now(), { at: 'unknown', why: 'not checked' })).toEqual({ ready: false, unknown: true, why: 'not checked' })
-    expect(readyForReview(now(), { ...merges, headAt: '2026-08-21T11:00:00Z' })).toEqual({ ready: false, unknown: true, why: 'pushed to since it was last read' })
+    expect(readyForReview(now(), { ...merges, ...heads, headAt: '2026-08-21T11:00:00Z' })).toEqual({ ready: false, unknown: true, why: 'pushed to since it was last read' })
     for (const unread of ['lastPushAt', 'reviewers', 'discussions']) {
       expect(readyForReview(now({ [unread]: undefined }), merges)).toMatchObject({ ready: false, unknown: true })
     }
@@ -116,7 +117,7 @@ describe('first review, or again', () => {
   })
 
   test('only the target merged in since: nothing new, so changes asked for still wait on the author', () => {
-    const live = { at: 'merges', headAt: pushed, changedAt: '2026-08-19T10:00:00Z' } as const
+    const live = { at: 'merges', ...heads, headAt: pushed, changedAt: '2026-08-19T10:00:00Z' } as const
     expect(readyForReview(one({ reviewers: [{ ...bo, state: 'changes' }], discussions: { resolved: 0, unresolved: 0 }, lastPushAt: pushed }), live)).toEqual({ ready: false, why: 'waiting on its author: changes requested' })
     expect(readyForReview(one({ reviewers: [bo], discussions: { resolved: 0, unresolved: 0 }, lastPushAt: pushed }), live)).toEqual({ ready: false, why: 'reviewed, nothing new since' })
   })

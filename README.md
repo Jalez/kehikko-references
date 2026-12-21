@@ -339,11 +339,20 @@ The two `##` headings are there only when something was reviewed before.
   source and target heads (`git ls-remote`) and whether they merge (`git merge-tree`).
   A conflict leaves the change out. One that could not be checked, was pushed to
   since the reading, or whose reviews or threads Kehikot has not all read, is named
-  beside the list and never in it. CI is the reading's; still running is no blocker.
+  beside the list and never in it. CI must have passed on the recorded source SHA. Both source
+  and target revisions must still match git and the tracker must report no conflict
+  and no required rebase. Missing evidence is shown separately from known blockers.
   It uses the sign-in your own `git fetch` uses, asks no tracker API, and leaves the
   project untouched: commits it lacks go to a temporary folder, removed at the end.
 - **To review again** — a person reviewed it and a commit that is not a merge came after.
   A rebase makes every commit new, so it reads as again.
+- **The review lists** in the footer cover the changes shown. Choose an exact workflow
+  label if needed, then check readiness or enter a name, part of a name or an
+  exact @login for **Needs a re-review**. Pick a tracker account if several match.
+  The named list is independent of readiness. It shows first reviews, new commits
+  and replies by others since the reviewer's latest note or approval. It uses
+  assigned reviewers and history in the shared reading, without a directory call.
+  **Replace selection with matches** leaves held changes out.
 - **My changes** — in Show only: the changes you opened.
 - **Draft filter** — Show only › Drafts / Not drafts; neither or both on is both.
   The same `isDraft` ready-for-review reads.
@@ -351,9 +360,13 @@ The two `##` headings are there only when something was reviewed before.
   space and Suggested reviewer ticked.
 - **`list_for_review`** — an MCP tool of this module (`server/mcp.ts`), by `ids` or
   `filter` (`ready-for-review`, `drafts`, `not-drafts`, `open`) and `mine`. Its list is
-  the page's copy with those ticks: `forReview` (`src/live/for-review.ts`) calls `buildCopy`.
+  optionally narrowed by an exact `label`. Pass `reviewer` instead of `filter`
+  or `ids` for the named list. Resolve ambiguity with the returned `host/@login`.
+  The default list uses `forReview` (`src/live/for-review.ts`), which calls `buildCopy`.
 - **`select_references`** — the other tool (Jalez/kehikko#1107): makes the selection
-  exactly the `refs` named (at most 32; empty clears), replacing what was selected.
+  the matches of `review: { reviewer: "Simone" }` or `review: { filter: "ready-for-review" }`
+  (optional `label`, `mine`, `epic`). Ambiguous or empty review lists leave the selection
+  alone. Alternatively select exactly the `refs` named (at most 32; empty clears), replacing what was selected.
   The refs are checked against the project's reading, and each one not in it is named
   with why; then every list open on the project asks `selection.set`, as a tick does,
   having heard the pick on `/api/picks` (`server/picks.ts`). It is the one selection:

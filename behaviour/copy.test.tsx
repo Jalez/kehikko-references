@@ -1,3 +1,4 @@
+import { green, heads } from '../test/fixtures.ts'
 import { readFileSync } from 'node:fs'
 import { expect } from 'bun:test'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
@@ -54,6 +55,7 @@ function rowOf(w: World, change: Change): Record<string, unknown> {
   const above = w.changes.filter((one) => one.onTopOf === change.ref).map((one) => one.ref)
   const stack = below || above.length ? { stack: { ...(below ? { below } : {}), ...(above.length ? { above } : {}) } } : {}
   return row(change.ref, {
+    ...green,
     kind: 'change',
     title: change.title,
     url: URL_OF(number(change.ref)),
@@ -61,7 +63,7 @@ function rowOf(w: World, change: Change): Record<string, unknown> {
     baseBranch: 'main',
     lastPushAt: '2026-08-20T10:00:00Z',
     discussions: { resolved: 0, unresolved: 0 },
-    ...(change.ready ? { reviewers: [{ login: change.ready, state: 'requested' }] } : { draft: true, reviewers: [] }),
+    ...(change.ready ? { reviewers: [{ login: change.ready, name: 'Simone', state: 'requested', historyComplete: true }] } : { draft: true, reviewers: [] }),
     ...stack,
   })
 }
@@ -77,7 +79,7 @@ function open(w: World) {
     const path = String(input)
     if (path.includes('/api/live')) {
       const asked = JSON.parse(String(init?.body ?? '{}')) as { changes?: { ref: string }[] }
-      const live = Object.fromEntries((asked.changes ?? []).map((one) => [one.ref, { at: 'merges', headAt: '2026-08-20T10:00:00Z' }]))
+      const live = Object.fromEntries((asked.changes ?? []).map((one) => [one.ref, { at: 'merges', ...heads, headAt: '2026-08-20T10:00:00Z' }]))
       return new Response(JSON.stringify({ live }), { status: 200 })
     }
     if (path.includes('/api/owners')) return new Response(JSON.stringify({ owners: [], committers: [] }), { status: 200 })
@@ -191,7 +193,7 @@ const DOOR = (w: World): DoorDeps => ({
     return { ok: true, data: {} }
   },
   owners: async () => ({ owners: [], committers: [] }),
-  live: async (_, asks) => new Map(asks.map((one) => [one.ref, { at: 'merges' as const, headAt: '2026-08-20T10:00:00Z' }])),
+  live: async (_, asks) => new Map(asks.map((one) => [one.ref, { at: 'merges' as const, ...heads, headAt: '2026-08-20T10:00:00Z' }])),
   publish: () => 0,
 })
 
@@ -200,6 +202,18 @@ const menuItems = (role: string) => [...document.querySelectorAll<HTMLElement>(`
 const words = (one: HTMLElement) => one.textContent?.replace(/^✓/, '').trim()
 
 const steps: Step<World>[] = [
+  [/^I press Review lists in the footer$/, w => press(w, 'review-lists')],
+  [/^I enter "([^"]+)" as the reviewer$/, async (_, name) => {
+    fireEvent.change(document.querySelector('input[aria-label="Reviewer"]')!, { target: { value: name } })
+    await settleMore()
+  }],
+  [/^I press "([^"]+)" in the review dialog$/, async (_, label) => {
+    const button = [...document.querySelectorAll('dialog button')].find(one => one.textContent === label)
+    fireEvent.click(button!)
+    await settleMore()
+  }],
+  [/^the review dialog shows "([^"]+)"$/, (_, text) => expect(document.querySelector('dialog')?.textContent).toContain(text)],
+  [/^the review selection is "([^"]+)"$/, (w, ref) => expect(w.selection).toEqual([ref])],
   [/^the project has (.+)$/, (w, list) => {
     const said = quoted(list)
     for (let at = 0; at < said.length; at += 2) w.changes.push({ ref: said[at]!, title: said[at + 1]! })

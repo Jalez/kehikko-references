@@ -80,6 +80,12 @@ export interface Reference {
   ref: string
   kind: Kind
   origin: Origin
+  trackerHost?: string
+  headSha?: string
+  baseSha?: string
+  pipelineSha?: string
+  conflicts?: boolean
+  needsRebase?: boolean
   state: State | null
   /** On an open change the reading names the target of (`baseBranch`, protocol 2.8.0). Absent otherwise. */
   forge?: Forge
