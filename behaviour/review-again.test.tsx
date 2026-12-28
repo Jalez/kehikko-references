@@ -8,7 +8,7 @@ import { runFeature, type Step } from './gherkin.ts'
 
 const head = 'a'.repeat(40)
 const prior = 'b'.repeat(40)
-const approval = { login: 'bo', state: 'approved', reviewedAt: '2026-01-01T00:00:00Z', reviewedSha: prior }
+const approval = { historyComplete: true, login: 'bo', state: 'approved', reviewedAt: '2026-01-01T00:00:00Z', reviewedSha: prior }
 const facts = {
   kind: 'change', url: 'https://github.com/example/repo/pull/7', reviewers: [approval], lastPushAt: '2026-01-02T00:00:00Z',
   headSha: head, pipeline: 'canceled', pipelineSha: head,
@@ -68,4 +68,19 @@ test('an unrelated URL does not become a comparison link', () => {
   show({ ...facts, url: 'https://github.com/example/repo/issues/7' })
   expect(screen.queryByText('Changes since review')).toBeNull()
   expect(screen.queryByText('All changes')).toBeNull()
+})
+
+for (const historyComplete of [false, undefined]) {
+  test('partial history qualifies the observed review ' + historyComplete, () => {
+    show({ ...facts, reviewers: [{ ...approval, historyComplete, state: 'requested' }] })
+    expect(document.body.textContent).toContain('Review history incomplete · New commits since @bo reviewed')
+    expect(screen.getByText('Changes since review').getAttribute('href')).toContain(prior + '..' + head)
+  })
+}
+
+test('GitLab without a known head links to all changes', () => {
+  const url = 'https://gitlab.com/group/project/-/merge_requests/7'
+  show({ ...facts, url, headSha: undefined }, '!7')
+  expect(document.body.textContent).toContain('head now an unknown commit · CI unknown')
+  expect(screen.getByText('All changes').getAttribute('href')).toBe(url + '/diffs')
 })
