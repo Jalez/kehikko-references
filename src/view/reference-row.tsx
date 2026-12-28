@@ -1,3 +1,4 @@
+import { ReviewAgain } from './review-again.tsx'
 import { handle } from '@/live/review.ts'
 import type { ReactElement } from 'react'
 
@@ -440,6 +441,7 @@ export function ReferenceRow({
           <CopyButton row={row} />
         </span>
       )}
+      <ReviewAgain row={row} />
     </li>
   )
 }
