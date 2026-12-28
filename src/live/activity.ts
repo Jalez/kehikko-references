@@ -44,6 +44,7 @@ import type { Pipeline } from './pipeline.ts'
 
 /** A reviewer as a host from protocol 2.67.0 says one (`reviewedAt`, `activeAt`, `openThreads`); older hosts leave the three out. */
 export interface ReviewerSignals extends TrackerReviewer {
+  reviewedSha?: string
   reviewedAt?: string
   activeAt?: string
   openThreads?: number

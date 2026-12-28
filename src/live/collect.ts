@@ -1,4 +1,4 @@
-import { trackerRowSchema, type TrackerRow } from 'kehikot-module-protocol'
+import { LIMITS, trackerReviewerSchema, trackerRowSchema, type TrackerRow } from 'kehikot-module-protocol'
 
 import { reviewerStanding, type ActivitySignals } from './activity.ts'
 import { assignedFaces, faceOf, reviewerFaces } from './faces.ts'
@@ -226,7 +226,7 @@ function unreadableRow(ref: string, raw: Record<string, unknown>): Reference {
  */
 export function collect(rows: unknown): Reference[] {
   if (!Array.isArray(rows)) return []
-  const parsed = rows.map((raw: unknown) => ({ raw, row: trackerRowSchema.safeParse(raw) }))
+  const parsed = rows.map((raw: unknown) => ({ raw, row: referenceSchema.safeParse(raw) }))
   const standing = new Map(
     parsed.flatMap(({ row }) =>
       row.success && row.data.kind === 'change' ? [[row.data.ref, { state: row.data.state, draft: row.data.draft === true }] as const] : [],
@@ -261,3 +261,9 @@ export function collect(rows: unknown): Reference[] {
     return a.at < b.at ? 1 : a.at > b.at ? -1 : 0
   })
 }
+
+// Protocol #312 while pinned before 2.216.0. Drop this extension when the pin catches up.
+const referenceSchema = trackerRowSchema.extend({
+  reviewers: trackerReviewerSchema.extend({ reviewedSha: trackerRowSchema.shape.headSha })
+    .array().max(LIMITS.REVIEWERS).optional(),
+})
