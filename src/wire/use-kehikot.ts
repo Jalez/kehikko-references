@@ -10,6 +10,7 @@ import { GROUP_ITEM, ORDER_ITEM } from '@/live/order.ts'
 import {
   filterChoiceSchema,
   instanceKeyOf,
+  readInstanceKey,
   type AddressOpenResult,
   type CanvasContainer,
   type ContentChange,
@@ -412,6 +413,7 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
   const [selectionRefused, setSelectionRefused] = useState<Refusal | null>(null)
   const [epicRefs, setEpicRefs] = useState<string[] | null>(null)
   const [aimed, setAimed] = useState<string[] | null>(null)
+  const [currentPath, setCurrentPath] = useState<string[]>([])
   const [instance, setInstance] = useState(() => instanceKeyOf(null, id))
   const [marks, setMarks] = useState<Disposition[]>([])
   /**
@@ -717,6 +719,9 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
     /* The epic is asked about again when it changes, and when the project
        does: two projects can each have an epic with the same slug. */
     const epic = typeof context.epic === 'string' && context.epic ? context.epic : null
+    const path = context.space?.path.map((node) => node.id) ?? readInstanceKey(context.instance?.key)?.space
+    const nextPath = context.scope === 'project' ? [] : path ?? (epic ? [epic] : [])
+    setCurrentPath((was) => same(was, nextPath) ? was : nextPath)
     /* And when its material changes while it is open: anything the host says
        changed for this epic, whoever keeps it. Empty with no epic open — there is
        nothing to ask about — and from a host that has never heard of
@@ -914,11 +919,13 @@ export function useKehikot(id: string, onGoto: GotoHandler, onPress?: PressHandl
 
   const busy = asked || refreshing || hostReading
 
-  const readEpics = useCallback(() => {
+  const readEpics = useCallback(async () => {
     const current = live.current()
     if (!current) return Promise.resolve({ ok: false as const, why: 'Nothing is framing this page.' })
-    return askEpics((method, params, options) => current.request(method, params, options), epicOn.current ?? null, namedBy)
-  }, [])
+    const result = await askEpics((method, params, options) => current.request(method, params, options), epicOn.current ?? null, namedBy)
+    if (result.ok) result.reading.currentPath = currentPath
+    return result
+  }, [currentPath])
   const goToEpic = useCallback(async (slug: string) => {
     const current = live.current()
     if (!current) return false

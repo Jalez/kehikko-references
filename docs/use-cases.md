@@ -55,7 +55,7 @@ and update its title here. The feature links give the exact steps.
 | --- | --- |
 | [UC-024](../behaviour/spaces.feature) | The Space column shows the whole path, at any depth |
 | [UC-025](../behaviour/spaces.feature) | Sort by Space puts the list in the tree's order, with no space last |
-| [UC-026](../behaviour/spaces.feature) | Group by space draws a heading per space, with no space last |
+| [UC-026](../behaviour/spaces.feature) | Group by space rolls descendants into each child, with no space last |
 | [UC-027](../behaviour/spaces.feature) | Where the Space column drops, the headings still say the space |
 | [UC-028](../behaviour/spaces.feature) | The choice is kept for the container |
 | [UC-029](../behaviour/spaces.feature) | The copy by space has the same headings as the list |
