@@ -23,10 +23,11 @@ Feature: Issues and changes by space
     Then the rows are "#7", "#12", "!40", "#99" in that order
 
   @UC-026
-  Scenario: UC-026 Group by space draws a heading per space, with no space last
+  Scenario: UC-026 Group by space rolls descendants into each child, with no space last
     When the list is 1200 px wide
     And I turn on "Group by space"
-    Then the headings are "Store", "Store › Checkout › Payments", "Cache", "Not in any space" in that order
+    Then the headings are "Store", "Cache", "Not in any space" in that order
+    And under the heading "Store" is "#12"
     And under the heading "Cache" is "!40"
     And under the heading "Not in any space" is "#99"
 
@@ -35,13 +36,13 @@ Feature: Issues and changes by space
     When the list is <width> px wide
     And I turn on "Group by space"
     Then no row has a Space column
-    And the heading "Store › Checkout › Payments" reads "<shown>"
+    And the heading "Store" reads "<shown>"
 
     Examples:
-      | width | shown                       |
-      | 380   | Store › Checkout › Payments |
-      | 280   | Store › Checkout › Payments |
-      | 200   | Store › … › Payments        |
+      | width | shown |
+      | 380   | Store |
+      | 280   | Store |
+      | 200   | Store |
 
   @UC-028
   Scenario: UC-028 The choice is kept for the container
@@ -50,9 +51,9 @@ Feature: Issues and changes by space
     And the container is opened again with what it kept
     Then Sort by is on "Space"
     And "Group by space" is on
-    And the headings are "Store", "Store › Checkout › Payments", "Cache", "Not in any space" in that order
+    And the headings are "Store", "Cache", "Not in any space" in that order
 
   @UC-029
   Scenario: UC-029 The copy by space has the same headings as the list
     When I tick "By space" in the Copy menu and copy
-    Then the copy has the headings "Store", "Store › Checkout › Payments", "Cache", "Not in any space" in that order
+    Then the copy has the headings "Store", "Cache", "Not in any space" in that order

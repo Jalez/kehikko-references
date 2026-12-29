@@ -118,6 +118,7 @@ function fromRow(
      author is who filed it, which is not who is on it. */
   const people = [...(row.kind === 'change' && row.author ? [row.author] : []), ...row.assignees]
   return {
+    itemKey: JSON.stringify([row.tracker, row.host.toLowerCase(), row.repo.toLowerCase(), row.kind, row.number]),
     key: `${row.tracker}:${row.host}/${row.repo}:${row.kind}:${row.number}:${row.ref}`,
     ref: row.ref,
     kind: row.kind,

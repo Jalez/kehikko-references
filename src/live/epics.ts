@@ -47,6 +47,7 @@ export interface SpaceReach {
  */
 export interface EpicsReading {
   open: string | null
+  currentPath?: readonly string[]
   epics: EpicReach[]
   spaces?: SpaceReach[]
 }

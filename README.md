@@ -261,9 +261,11 @@ already selected so a pick in another container stays. A selection holds at most
 `LIMITS.REFS` (32); a press that would go past it is flat, saying so, rather
 than selecting part of the list. A copy of what is shown is not held to it.
 
-By space: a space is one of the project's tree, from the same reading as "In
-epics" below, and a row is in it by the same rule; a row in two is under both,
-one in none is under "Not in any space", last. The reference is written as its
+Group by space and By space in Copy use one heading per immediate child of
+the current space, or per top-level space at Root. Each issue or change counts
+once in each child that contains it, even across several deeper paths. The Space
+column keeps the full locations. Direct items stay under the current space
+and "Not in any space" comes last. The reference is written as its
 forge writes it: `!3907` and `#187` on GitLab, `#41` (not `gh#41`) on GitHub. The
 footer's Copy waits while the spaces are read; with no host the list has no
 headings. Titles and space names stay text, escaped in the html: the links are

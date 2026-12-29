@@ -22,7 +22,7 @@ import { handle, type Suggestion } from './review.ts'
  * (the same reading as the selection menu's "In epics"), and a reference is in
  * the deepest spaces that name it (`placesOf`): the space names it, or names an
  * issue a change closes or is part of. The heading is the space's whole path,
- * `a › b › c`. A reference in two spaces is under both; one in none is under
+ * `a › b › c`. A reference in two child branches is under both; one in none is under
  * "Not in any space", last. Spaces come in the tree's order, references in the
  * list's.
  * With no reading (no host, or it would not list the epics) the list has no
@@ -34,6 +34,7 @@ import { handle, type Suggestion } from './review.ts'
 
 /** What a line needs: the copy's own fields, the tracker, and the ties a space is reached through. */
 export interface Listed extends Copyable {
+  itemKey?: string
   origin?: 'github' | 'gitlab'
   partOf?: readonly string[]
   closes?: readonly string[]
@@ -107,26 +108,44 @@ export function spacesOf(row: Pick<Listed, 'ref' | 'partOf' | 'closes'>, reading
   return [...new Set(placesOf(row, reading).map(pathSaid))]
 }
 
-/**
- * The rows under a heading per space (`placesOf`), in the project's tree order, then the ones in none under
- * "Not in any space". A row in two spaces is under both. Each group carries the space's path in words.
- */
+/** Group after filtering and sorting. Combine spellings before assigning buckets so an
+ * unplaced alias never adds a second copy to "Not in any space". */
 export function groupBySpace<Row extends Listed>(rows: readonly Row[], reading: EpicsReading | null): Group<Row>[] {
   if (!reading) return rows.length ? [{ title: null, rows: [...rows] }] : []
+  const current = reading.currentPath ?? (reading.open ? [reading.open] : [])
   const order = spacesIn(reading)
-  const byKey = new Map<string, Row[]>()
-  const rest: Row[] = []
+  const items = new Map<string, { row: Row; places: Set<SpaceReach> }>()
+  const tree = { ...reading, spaces: order }
   for (const row of rows) {
-    const places = placesOf(row, reading)
-    if (!places.length) rest.push(row)
-    for (const place of places) {
-      const key = place.ids.join('/')
-      byKey.set(key, [...(byKey.get(key) ?? []), row])
+    const key = row.itemKey ?? row.ref
+    const item = items.get(key) ?? { row, places: new Set<SpaceReach>() }
+    for (const place of placesOf(row, tree)) item.places.add(place)
+    items.set(key, item)
+  }
+
+  const buckets = new Map<string, Row[]>()
+  const rest: Row[] = []
+  for (const { row, places } of items.values()) {
+    if (!places.size) rest.push(row)
+    const keys = new Set<string>()
+    for (const { ids } of places) {
+      // Keep direct items here. Other branches visible via Everything use their top level.
+      const depth = current.every((id, i) => ids[i] === id) ? current.length + 1 : 1
+      keys.add(ids.slice(0, depth).join('/'))
+    }
+    const locations = order.filter((space) => places.has(space))
+    const listed = locations.length && 'itemKey' in row
+      ? { ...row, spaces: [...new Set(locations.map(pathSaid))], spacePath: locations[0]!.names }
+      : row
+    for (const key of keys) {
+      const bucket = buckets.get(key) ?? []
+      bucket.push(listed)
+      buckets.set(key, bucket)
     }
   }
   const groups: Group<Row>[] = []
   for (const space of order) {
-    const inIt = byKey.get(space.ids.join('/'))
+    const inIt = buckets.get(space.ids.join('/'))
     if (inIt) groups.push({ title: pathSaid(space), path: space.names, rows: inIt })
   }
   if (rest.length) groups.push({ title: NO_SPACE, rows: rest })

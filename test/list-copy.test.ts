@@ -59,3 +59,38 @@ describe('select all shown', () => {
 })
 
 
+
+describe('child headings', () => {
+  const space = (path: string, ...refs: string[]) => ({ ids: path.split('/'), names: path.split('/'), refs })
+  const tree: EpicsReading = {
+    open: null, epics: [],
+    spaces: [
+      space('Shop'), space('Shop/Cart', '#7'), space('Shop/Cart/Pay'),
+      space('Shop/Cart/Pay/Card', 'gh#41'), space('Shop/Cart/Pay/Cash', 'gh#41'),
+      space('Shop/Cart/Ship', 'gh#41'), space('Mail', 'gh#41'),
+    ],
+  }
+  const items = collect([row('gh#41', { kind: 'change' }), row('#7'), row('#99')])
+
+  test('one PR in two deep paths appears once per branch, in input order', () => {
+    const groups = groupBySpace(items, tree)
+    expect(groups[0]?.rows[0]?.spaces).toEqual([
+      'Shop › Cart › Pay › Card', 'Shop › Cart › Pay › Cash', 'Shop › Cart › Ship', 'Mail',
+    ])
+    expect(refsOf(groups)).toEqual([
+      ['Shop', ['gh#41', '#7']], ['Mail', ['gh#41']], [NO_SPACE, ['#99']],
+    ])
+    expect(refsOf(groupBySpace(items, { ...tree, currentPath: ['Shop', 'Cart'] }))).toEqual([
+      ['Shop › Cart', ['#7']], ['Shop › Cart › Pay', ['gh#41']],
+      ['Shop › Cart › Ship', ['gh#41']], ['Mail', ['gh#41']], [NO_SPACE, ['#99']],
+    ])
+  })
+
+  test('aliases count once while other repositories and kinds stay separate', () => {
+    const refs = ['gh#41', 'gh:example/repo#41', 'gh:other/repo#41']
+    const changes = collect(refs.map((ref) => row(ref, { kind: 'change' })))
+    const issue = collect([row('gh#41', { kind: 'issue' })])
+    const groups = groupBySpace([...changes, ...issue], { ...tree, spaces: [space('Shop', ...refs)] })
+    expect(refsOf(groups)).toEqual([['Shop', ['gh#41', 'gh:other/repo#41', 'gh#41']]])
+  })
+})

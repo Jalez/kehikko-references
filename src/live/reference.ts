@@ -76,6 +76,8 @@ export interface Reference {
    * protocol says are two rows — are told apart by React by more than luck.
    */
   key: string
+  /** Same across tracker spellings of one item. */
+  itemKey?: string
   /** As people write it: `#2274`, `!1848`, `gh#41`. */
   ref: string
   kind: Kind
